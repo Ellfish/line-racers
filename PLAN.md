@@ -173,8 +173,9 @@ frame-dependent factors.
 - A car type = one data file in the ASCII-layer format of [`ART.md`](./ART.md) (legend + layers,
   optional physics overrides, display name). Registered in `cars/registry.ts`. **Adding a future car
   type = adding a data file, zero engine changes.**
-- v1 ships one car: `red-racer` — an original, colourful, cartoonish voxel racer *loosely inspired by* the
-  McQueen archetype (red body, number roundel, big eyes/windshield vibe) — **not a copy of the Disney design.**
+- v1 ships one car: `red-racer` — a clean, toy-like **NASCAR-style stock car** (ART.md §8): red body
+  over dark-red rockers, splitter, spoiler, white door number panels, full glass band. **No eyes, no
+  facial features** — the McQueen archetype was dropped after the first visual review (§12.8).
 - Bricks build into one merged vertex-coloured geometry (1 draw call per car). Brick positions map 1:1 to
   debris spawn points for crashes.
 - **Appear animation** (all inside `spawnStepTotalMs` ≈ 2s): each car drops from `carDropHeightUnits`
@@ -333,7 +334,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   **Run & test:** draw curvy + crossing strokes → race-track roads form with the transition animation.
 
 - [ ] **M4 — Cars appear** *(medium)*
-  Car registry + model format; `red-racer` (McQueen-inspired, original design); drop + bounce + revving,
+  Car registry + model format; `red-racer` (NASCAR-style stock car, ART.md §8); drop + bounce + revving,
   staggered within the ~2s step; `SPAWN` state wired after the 3rd line / timeout.
   **Run & test:** draw 1–3 lines → cars drop from above and rev at each start point; then idle (drive is next).
 
@@ -407,7 +408,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 5. All roads sit at ground level (no bridges/overlaps in 3D); crossings are flat merges.
 6. v1 has no persistence, no menu, no sound; the only on-screen text is the first-run hint (§12.1).
 7. Vignette is a static CSS overlay; the "glow" is baked into the line shader — neither is post-processing.
-8. `red-racer` is an original cartoon racer *inspired by* the archetype — deliberately not a Lightning McQueen lookalike.
+8. `red-racer` has **no face** — it's a toy-like NASCAR-style stock car in the red palette (redesign recorded in §12.8).
 
 ## 12. Decisions — open questions resolved (planning round, Dec 2026)
 
@@ -420,6 +421,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 5 | Two roads drawn along the same path | **Keep** — the near-instant crash is emergent fun (edge case #6). |
 | 6 | Very long strokes | **Truncate silently** at `strokeMaxLengthUnits` (edge case #2). |
 | 7 | Score counters (future M9) | **As proposed** — small translucent counters: top-left "made it", top-right "crashed". |
+| 8 | Car character design | **Dropped.** No eyes or facial features — the McQueen-inspired archetype was cut after the first visual review; `red-racer` is now a toy-like NASCAR-style stock car, same red palette, slightly more bricks (128 → 146, ART.md §8). |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
 

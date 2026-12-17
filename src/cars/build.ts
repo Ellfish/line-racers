@@ -94,10 +94,10 @@ export function buildCarMesh(bricks: readonly Brick[]): THREE.Mesh {
   return new THREE.Mesh(buildCarGeometry(bricks), material)
 }
 
-// Dev check (ART.md §8): the red-racer source must parse to exactly 128 bricks.
+// Dev check (ART.md §8): the red-racer source must parse to exactly 146 bricks.
 if (import.meta.env.DEV) {
   const brickCount = parseCarModel(RED_RACER).length
-  if (brickCount !== 128) {
-    throw new Error(`red-racer: expected 128 bricks (ART.md §8), parsed ${brickCount}`)
+  if (brickCount !== 146) {
+    throw new Error(`red-racer: expected 146 bricks (ART.md §8), parsed ${brickCount}`)
   }
 }

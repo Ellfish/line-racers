@@ -191,8 +191,8 @@ async function createDevTestScene(): Promise<DevTestScene> {
 
   // Hero car: parsed bricks → one merged vertex-coloured mesh (bottom face at local y = 0).
   const bricks = parseCarModel(RED_RACER)
-  if (bricks.length !== 128) {
-    throw new Error(`red-racer: expected 128 bricks (ART.md §8), parsed ${bricks.length}`)
+  if (bricks.length !== 146) {
+    throw new Error(`red-racer: expected 146 bricks (ART.md §8), parsed ${bricks.length}`)
   }
   const car = buildCarMesh(bricks)
   car.position.set(racer.x, 0, racer.z)

@@ -1,9 +1,11 @@
 import type { CarModel } from '../model'
 
 /**
- * v1 hero car — transposed verbatim from ART.md §8 (128 bricks).
- * Legend: R racerRed · r racerRedDark · K black · W white · G glass · C chrome · Y yellow · '.' empty
- * Rows are z 0→7 (top→bottom); each row is x 0→15 (left→right = forward).
+ * v1 hero car — transcribed verbatim from ART.md §8 (146 bricks).
+ * Toy-like NASCAR-style stock car: red body, dark rocker skirts, splitter, spoiler,
+ * white door number panels, full-width glass band, roof number patch. No face.
+ * Legend: R racerRed · r racerRedDark · K black · W white · G glass · C chrome · '.' empty
+ * Rows are z 0→7 (top→bottom); each row is x 0→15 (left→right = REAR→FRONT; forward = +x).
  */
 export const RED_RACER: CarModel = {
   id: 'red-racer',
@@ -15,62 +17,72 @@ export const RED_RACER: CarModel = {
     W: 'white',
     G: 'glass',
     C: 'chrome',
-    Y: 'yellow',
   },
   layers: [
-    // y=0 — tyre bottoms
+    // y=0 — tyre bottoms + splitter lip
     [
       '................',
       '................',
-      '....KK....KK....',
-      '................',
-      '................',
-      '................',
-      '....KK....KK....',
+      '....KKK..KKK....',
+      '............r...',
+      '............r...',
+      '............r...',
+      '....KKK..KKK....',
       '................',
     ],
-    // y=1 — chrome bumpers, body base, hub glints
+    // y=1 — lower body: rockers + valances, chrome exhaust, hub glints
     [
       '................',
       '................',
-      '....KC....KC....',
-      '...CRRRRRRRRC...',
-      '...CRRRRRRRRC...',
-      '...CRRRRRRRRC...',
-      '....KC....KC....',
+      '....KKC..KKC....',
+      '...rrrrrrrrrr...',
+      '...CRRRRRRRRr...',
+      '...rrrrrrrrrr...',
+      '....KKC..KKC....',
       '................',
     ],
-    // y=2 — mouth, side badges, exhaust
+    // y=2 — beltline: door number panels, grille accent
     [
       '................',
       '................',
       '................',
-      '...KRRWYWRRRR...',
-      '...WRRRRRRRRC...',
-      '...KRRWYWRRRR...',
+      '...RRWrWRRRRR...',
+      '...RRRRRRRRRr...',
+      '...RRWrWRRRRR...',
       '................',
       '................',
     ],
-    // y=3 — hood, eye bottoms, windshield, cab, engine hump
+    // y=3 — shoulder: rear deck, full-width glass band, long hood
     [
       '................',
       '................',
-      '......W.........',
-      '...RRRWGGRRr....',
-      '...RRRRGGRRr....',
-      '...RRRWGGRRr....',
-      '......W.........',
+      '................',
+      '...RGGGGRRRRR...',
+      '...RGGGGRRRRR...',
+      '...RGGGGRRRRR...',
+      '................',
       '................',
     ],
-    // y=4 — eye tops + pupils, roof + roundel, wing
+    // y=4 — glass band top, spoiler blade, wing mirrors
     [
       '................',
       '................',
-      '......W.........',
-      '......KRRRRCC...',
-      '......RRWYRCC...',
-      '......KRRRRCC...',
-      '......W.........',
+      '.......R........',
+      '...rGGGG........',
+      '...rGGGG........',
+      '...rGGGG........',
+      '.......R........',
+      '................',
+    ],
+    // y=5 — roof + roof number patch
+    [
+      '................',
+      '................',
+      '................',
+      '....RRRR........',
+      '....RWWR........',
+      '....RRRR........',
+      '................',
       '................',
     ],
   ],
