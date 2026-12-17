@@ -1,0 +1,103 @@
+import * as THREE from 'three'
+import { PALETTE, type PaletteId } from '../palette'
+import { CAR_ANCHOR, parseCarModel, type Brick } from './model'
+import { RED_RACER } from './models/red-racer'
+
+/**
+ * Corner offsets of a unit cube's 6 faces, wound counter-clockwise as seen from outside.
+ * The same winding is used for every face so normals and front faces agree.
+ */
+const CUBE_FACES: ReadonlyArray<{
+  normal: readonly [number, number, number]
+  corners: ReadonlyArray<readonly [number, number, number]>
+}> = [
+  { normal: [1, 0, 0], corners: [[0.5, -0.5, 0.5], [0.5, -0.5, -0.5], [0.5, 0.5, -0.5], [0.5, 0.5, 0.5]] },
+  { normal: [-1, 0, 0], corners: [[-0.5, -0.5, -0.5], [-0.5, -0.5, 0.5], [-0.5, 0.5, 0.5], [-0.5, 0.5, -0.5]] },
+  { normal: [0, 1, 0], corners: [[-0.5, 0.5, 0.5], [0.5, 0.5, 0.5], [0.5, 0.5, -0.5], [-0.5, 0.5, -0.5]] },
+  { normal: [0, -1, 0], corners: [[-0.5, -0.5, -0.5], [0.5, -0.5, -0.5], [0.5, -0.5, 0.5], [-0.5, -0.5, 0.5]] },
+  { normal: [0, 0, 1], corners: [[-0.5, -0.5, 0.5], [0.5, -0.5, 0.5], [0.5, 0.5, 0.5], [-0.5, 0.5, 0.5]] },
+  { normal: [0, 0, -1], corners: [[0.5, -0.5, -0.5], [-0.5, -0.5, -0.5], [-0.5, 0.5, -0.5], [0.5, 0.5, -0.5]] },
+]
+
+const VERTS_PER_BRICK = CUBE_FACES.length * 4 // 24
+const INDICES_PER_BRICK = CUBE_FACES.length * 6 // 36
+
+const BRICK_COLORS = Object.fromEntries(
+  (Object.keys(PALETTE) as PaletteId[]).map((id) => [id, new THREE.Color(PALETTE[id])]),
+) as Record<PaletteId, THREE.Color>
+
+/**
+ * Merge a car's bricks into ONE vertex-coloured BufferGeometry (1 draw call per car).
+ *
+ * Brick (x, y, z) spans [x, x+1) × [y, y+1) × [z, z+1) in canvas space; subtracting the anchor
+ * (8, 0, 4.5) puts brick centres at (x + 0.5 − 8, y + 0.5, z + 0.5 − 4.5), so the bottom face sits
+ * at y = 0 and the footprint is centred on the origin with the nose (+x) facing forward.
+ */
+export function buildCarGeometry(bricks: readonly Brick[]): THREE.BufferGeometry {
+  const brickCount = bricks.length
+  const vertexCount = brickCount * VERTS_PER_BRICK
+  const positions = new Float32Array(vertexCount * 3)
+  const normals = new Float32Array(vertexCount * 3)
+  const colors = new Float32Array(vertexCount * 3)
+  const indices =
+    vertexCount > 65535
+      ? new Uint32Array(brickCount * INDICES_PER_BRICK)
+      : new Uint16Array(brickCount * INDICES_PER_BRICK)
+
+  let vertex = 0
+  let index = 0
+  for (const brick of bricks) {
+    const bx = brick.x + 0.5 - CAR_ANCHOR.x
+    const by = brick.y + 0.5 - CAR_ANCHOR.y
+    const bz = brick.z + 0.5 - CAR_ANCHOR.z
+    const color = BRICK_COLORS[brick.c]
+    for (const face of CUBE_FACES) {
+      const nx = face.normal[0]
+      const ny = face.normal[1]
+      const nz = face.normal[2]
+      const base = vertex
+      for (const corner of face.corners) {
+        const p = vertex * 3
+        positions[p] = bx + corner[0]
+        positions[p + 1] = by + corner[1]
+        positions[p + 2] = bz + corner[2]
+        normals[p] = nx
+        normals[p + 1] = ny
+        normals[p + 2] = nz
+        colors[p] = color.r
+        colors[p + 1] = color.g
+        colors[p + 2] = color.b
+        vertex += 1
+      }
+      indices[index++] = base
+      indices[index++] = base + 1
+      indices[index++] = base + 2
+      indices[index++] = base
+      indices[index++] = base + 2
+      indices[index++] = base + 3
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry()
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+  geometry.setAttribute('normal', new THREE.BufferAttribute(normals, 3))
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+  geometry.computeBoundingBox()
+  geometry.computeBoundingSphere()
+  return geometry
+}
+
+/** Build the single merged car mesh for a brick list (vertex colours, Lambert lighting). */
+export function buildCarMesh(bricks: readonly Brick[]): THREE.Mesh {
+  const material = new THREE.MeshLambertMaterial({ vertexColors: true })
+  return new THREE.Mesh(buildCarGeometry(bricks), material)
+}
+
+// Dev check (ART.md §8): the red-racer source must parse to exactly 128 bricks.
+if (import.meta.env.DEV) {
+  const brickCount = parseCarModel(RED_RACER).length
+  if (brickCount !== 128) {
+    throw new Error(`red-racer: expected 128 bricks (ART.md §8), parsed ${brickCount}`)
+  }
+}

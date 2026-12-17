@@ -315,7 +315,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   resize/orientation handling; fixed-step loop with dev FPS overlay.
   **Run & test:** `npm install && npm run dev` → black scene, correct angle on any window size, steady 60fps.
 
-- [ ] **M1 — Voxel engine** *(small)*
+- [x] **M1 — Voxel engine** *(small)*
   Palette + instanced voxel pool; merged-geometry builder (the util cars will use).
   **Run & test:** 10,000-voxel test sculpture renders at 60fps; add/remove voxels works.
 

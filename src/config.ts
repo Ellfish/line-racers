@@ -1,8 +1,11 @@
 /**
  * Every tunable in one place (PLAN.md §6). Tune the game by editing numbers here, never logic.
- * Milestone M0 ("Stage & shell") only.
+ * Milestones M0 ("Stage & shell") and M1 ("Voxel engine").
  */
 export const config = {
+  /** Capacity of the dynamic instanced voxel pool (src/render/voxelRenderer.ts). */
+  voxelPoolCapacity: 20000,
+
   camera: {
     /** Fixed tilt down from horizontal, in degrees. Never changes at runtime. */
     pitchDeg: 55,
@@ -59,5 +62,40 @@ export const config = {
     showFpsOverlay: true,
     /** How often the overlay text refreshes (ms) — 500 ≈ twice per second. */
     fpsOverlayIntervalMs: 500,
+    /** M1 dev-only test scene (also requires import.meta.env.DEV; never in production builds). */
+    testScene: {
+      enabled: true,
+      /** Deterministic stepped-pyramid sculpture: odd base side, tiers shrink by 2 cells each
+       *  (29 → 27 → 25 → 23 → 21), each tier tierHeightVoxels tall → 9,495 voxels. */
+      sculpture: {
+        baseSideVoxels: 29,
+        tiers: 5,
+        tierHeightVoxels: 3,
+        /** Centre cell (x, z) of the pyramid footprint. */
+        centerX: -29,
+        centerZ: 14,
+      },
+      /** Moving ribbon: voxels added ahead of a travelling point, removed behind it. */
+      ribbon: {
+        centerX: 0,
+        centerZ: 0,
+        radiusUnits: 10,
+        /** Voxel centre height above the ground (0.5 = brick resting on the ground). */
+        heightUnits: 0.5,
+        /** Angular speed around the orbit (rad/s). */
+        angularSpeedRadPerSec: 0.7,
+        /** Arc distance between consecutive voxels (world units). */
+        spacingUnits: 1,
+        /** Number of voxels kept alive on the ribbon. */
+        lengthVoxels: 44,
+      },
+      /** Hero car parked via the merged-geometry builder. */
+      racer: {
+        x: 0,
+        z: 0,
+        /** Yaw around the vertical axis, in degrees (0 = nose along +x). */
+        yawDeg: 0,
+      },
+    },
   },
 } as const
