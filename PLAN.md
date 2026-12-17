@@ -14,6 +14,7 @@
 | Crash physics | Custom lightweight brick ballistics (no physics library) |
 | Sound | None in v1 (hooks reserved for a later milestone) |
 | Every tunable | Single file: `src/config.ts` |
+| Open questions | All 7 resolved — see §12 |
 
 ---
 
@@ -269,6 +270,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | `dprCap` | `1.75` | big fill-rate win on phones |
 | `vignetteStrength` | `0.35` | CSS overlay opacity |
 | `groundChecker` | `true` | subtle motion reference on black |
+| `showFirstRunHint` | `true` | faint "hold and drag to draw" hint in `DRAW`; fades on first stroke, returns only on page reload |
 
 *(units: 1 voxel = 1 unit; all per-car-type values can also be overridden in each car model file)*
 
@@ -295,7 +297,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | PC/Mac laptop (mouse/trackpad) | Pointer Events; right-click/scroll suppressed on canvas |
 | Android (Chrome) + iPhone (Safari) | Touch via the same Pointer Events; `touch-action: none`; no double-tap zoom; pen works as mouse |
 | Any viewport | Canvas tracks `visualViewport` (dvh-safe on iOS); ortho frustum refits on resize/orientation change, ground area constant |
-| Both orientations | Supported; camera adapts (portrait = narrower ground slice) |
+| Both orientations | Supported (resolved §12.3): the ortho frustum refits automatically — portrait = narrower ground slice; no added complexity, lock to one later only if real-device testing demands it |
 | Mobile testing during dev | `npm run dev -- --host` on LAN, open on phone |
 | WebGL context lost (rare mobile) | v1: detect and auto-reload the page |
 
@@ -304,7 +306,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 ## 9. Milestones — each one ends runnable & testable
 
 > Workflow: each milestone lands as small commits on `main`; tick its box here; include a "how to test" note
-> in the commit. Nothing later than M0 requires a decision you haven't already made.
+> in the commit. All planning questions are resolved (§12) — nothing ahead needs a new decision.
 
 - [ ] **M0 — Stage & shell** *(small)*
   Vite + TS + three.js; fullscreen black canvas; ortho Crossy-Road camera; subtle checker ground; CSS vignette;
@@ -318,8 +320,10 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 - [ ] **M2 — Draw glowing lines** *(medium)*
   Pointer capture → smoothed polyline; live white-core/rainbow-glow brush ribbon; stroke validation
   (min/max length); `maxLines` + idle timeout logic (timeout just clears lines until M4 wires the next state);
-  4th-stroke ignored; mid-stroke interrupt handled.
-  **Run & test:** draw 1–3 glowing lines with mouse and (on a phone) touch; watch idle timeout clear them.
+  4th-stroke ignored; mid-stroke interrupt handled; **first-run hint** ("hold and drag to draw a line",
+  §12.1) shows in `DRAW` until the first stroke begins, then fades permanently for the page session.
+  **Run & test:** hint visible on load, gone after your first stroke; draw 1–3 glowing lines with mouse and
+  (on a phone) touch; watch idle timeout clear them.
 
 - [ ] **M3 — Roads** *(medium)*
   Polyline → voxel road (asphalt, red/white curbs, dashed centre); pop-in build animation replacing the glow
@@ -353,8 +357,8 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   **Run & test:** 60fps on the target integrated-GPU laptop and both phone classes.
 
 - [ ] **M9 — (Future) Score counters** *(small, hooks already in)*
-  Subscribe to `carCrashed`/`carFinished`; totals persist across resets; small translucent counters in the top
-  corners, out of the drawing area. **Not built in v1 by design.**
+  Subscribe to `carCrashed`/`carFinished`; totals persist across resets; small translucent counters —
+  top-left "made it", top-right "crashed" (§12.7) — out of the drawing area. **Not built in v1 by design.**
 
 ---
 
@@ -396,33 +400,31 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 
 1. Ground is a flat, effectively infinite near-black plane (subtle checker); all roads sit on it at `y = 0`.
 2. A car spawns at the **start** of a stroke (where drawing began), facing along the initial direction. One car per line.
-3. Bend-overspeed crashes use the same brick explosion as car-vs-car crashes.
-4. Road width is fixed (5 voxels) — not derived from finger/mouse wobble.
+3. Bend-overspeed crashes use the same brick explosion as car-vs-car crashes. *(confirmed — §12.2)*
+4. Road width is fixed (5 voxels) — not derived from finger/mouse wobble. *(confirmed — §12.4)*
 5. All roads sit at ground level (no bridges/overlaps in 3D); crossings are flat merges.
-6. v1 has no text UI at all, no persistence, no menu, no sound (see open questions for the one possible exception).
+6. v1 has no persistence, no menu, no sound; the only on-screen text is the first-run hint (§12.1).
 7. Vignette is a static CSS overlay; the "glow" is baked into the line shader — neither is post-processing.
 8. `red-racer` is an original cartoon racer *inspired by* the archetype — deliberately not a Lightning McQueen lookalike.
 
-## 12. Open questions (defaults chosen — veto anytime, none block M0–M4)
+## 12. Decisions — open questions resolved (planning round, Dec 2026)
 
-1. **First-run hint:** include a faint "hold and drag to draw a line" hint that fades on first input?
-   *Default: yes — players won't know what to do otherwise, and it disappears forever after one stroke.*
-2. **Bend-overspeed = full brick explosion** (vs. a lighter skid-off)? *Default: full explosion, same system.*
-3. **Phone orientation:** support both portrait and landscape, or lock one? *Default: both.*
-4. **Minimum stroke length ≈ 14 units (~1.5 car lengths)** — good? *Default: yes, taps discarded.*
-5. **Score counters placement (future M9):** small, translucent, top corners? *Default: top-left "made it" / top-right "crashed".*
-6. **Roads overlapping exactly (case 6) causing instant crashes:** keep as emergent fun? *Default: yes.*
-7. **Truncating very long strokes silently:** OK, or should the line visibly "run out"? *Default: truncate silently at the cap.*
+| # | Question | Decision |
+|---|---|---|
+| 1 | First-run hint | **Yes.** A faint "hold and drag to draw a line" hint appears in `DRAW`; it fades permanently once the first stroke begins (returns only on a page reload). Config: `showFirstRunHint`. Landed in **M2**. |
+| 2 | Overspeed into a bend | **Yes** — the full brick explosion, the same system as car-vs-car crashes (§5.5, §5.7). |
+| 3 | Phone orientation | **Both** — near-free by design: the ortho camera already refits its frustum on resize/orientation change (portrait = narrower ground slice), so there is no code fork. Lock to one orientation later only if real-device testing turns up disproportionate complexity. |
+| 4 | Road width | **Fixed** at 5 voxels (`roadWidthVoxels`), never derived from stroke wobble. |
+| 5 | Two roads drawn along the same path | **Keep** — the near-instant crash is emergent fun (edge case #6). |
+| 6 | Very long strokes | **Truncate silently** at `strokeMaxLengthUnits` (edge case #2). |
+| 7 | Score counters (future M9) | **As proposed** — small translucent counters: top-left "made it", top-right "crashed". |
+
+Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
 
 ---
 
-## Repo note (for the first push)
+## Repo note
 
-The GitHub remote (`origin/main`) already contains an initial commit from repo creation. The first local
-commit is separate history, so when you first push, either:
-
-```powershell
-git pull origin main --rebase --allow-unrelated-histories   # keep the remote stub, then push
-# or, if the remote stub is disposable:
-git push --force origin main
-```
+`origin/main` contained the repo-creation stub (a `LICENSE`). The plan commit was rebased onto it before the
+first push, so history is linear and the LICENSE is preserved — nothing to do here; context for anyone
+reading the log.
