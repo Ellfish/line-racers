@@ -149,6 +149,11 @@ frame-dependent factors.
 - `pointerup`, `pointercancel`, or pointer leaving the window all end the stroke identically.
 - Validation: below `strokeMinLengthUnits` → discarded (doesn't count as a line, timer unaffected);
   above `strokeMaxLengthUnits` → truncated at the cap (bounds voxel count & memory).
+- **Path conditioning — forgiveness (§12.9):** after resampling, the polyline is smoothed along its arc
+  length (`strokeSmoothWindowUnits`) and every turn tighter than `minTurnRadiusUnits` is relaxed up to
+  that floor, endpoints anchored. Hand tremor (a young child's especially) must never create a
+  crash-trap road; deliberately drawn sharp turns survive conditioning intact, so cornering risk stays
+  a choice — and even a floored turn remains crash-capable at speed (§5.5).
 - Input outside the `DRAW` state is ignored by the state machine.
 
 ### 5.2 Live "paint brush" line (the drawing itself)
@@ -261,9 +266,14 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | `collisionDistanceUnits` | `4.5` | centre-to-centre crash distance (car width 5) |
 | `roadWidthVoxels` | `7` | odd width fits centre dashes; cars are 5 wide (ART.md §1) |
 | `roadBuildAnimMaxMs` | `700` | line→road stagger cap |
+| `curbPatternUnits` | `4` | red/white curb alternation length |
+| `dashPatternUnits` | `3 on / 3 off` | centre dash pattern |
+| `roadStampStepUnits` | `0.4` | stamping sub-step; no outer-curb gaps at the radius floor |
 | `strokeMinLengthUnits` | `14` | shorter strokes discarded |
 | `strokeMaxLengthUnits` | `1000` | longer strokes truncated |
 | `strokeSampleStepUnits` | `1.0` | polyline resample resolution |
+| ● `strokeSmoothWindowUnits` | `3` | arc-length smoothing window — tremor forgiveness (§12.9) |
+| ● `minTurnRadiusUnits` | `3` | curvature floor; tighter kinks relaxed, deliberate turns untouched |
 | `debrisBrickBudget` | `512` | hard cap across all crashes (3 cars × ≤160 bricks, ART.md §2) |
 | `debrisInheritFactor` | `0.55` | momentum carried into bricks |
 | `debrisRadialImpulse` | `10 ± rand` | explosion spread |
@@ -329,9 +339,11 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   (on a phone) touch; watch idle timeout clear them.
 
 - [ ] **M3 — Roads** *(medium)*
-  Polyline → voxel road (asphalt, red/white curbs, dashed centre); pop-in build animation replacing the glow
-  line; crossing/self-overlap dedupe; roads persist until reset.
-  **Run & test:** draw curvy + crossing strokes → race-track roads form with the transition animation.
+  Path conditioning (§5.1 forgiveness: smoothing + curvature floor, §12.9); polyline → voxel road
+  (asphalt, red/white curbs, dashed centre); staggered pop-in build animation replacing the glow line;
+  crossing/self-overlap dedupe; roads persist until reset; M1 test scene deleted.
+  **Run & test:** draw shaky lines → smooth forgiving roads (no kink traps); draw a deliberate hairpin →
+  the tight turn survives; cross two lines → clean merge; 3 roads or idle → fade + reset.
 
 - [ ] **M4 — Cars appear** *(medium)*
   Car registry + model format; `red-racer` (NASCAR-style stock car, ART.md §8); drop + bounce + revving,
@@ -372,7 +384,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 1 | Tap / near-zero-length stroke | Discarded: doesn't count as a line, timer unaffected |
 | 2 | Very long stroke | Truncated at `strokeMaxLengthUnits` (bounds voxel count) |
 | 3 | Closed loop / circle | Allowed — car laps once, exits straight at the stroke end, fades as normal |
-| 4 | Scribble / sharp self-crossing | Smoothing + resampling; extreme curvature ⇒ very low speed limit (likely bend crash once M7 lands) |
+| 4 | Scribble / sharp self-crossing | Conditioning (§5.1): tremor smoothed + curvature floor ⇒ forgiving road; deliberately drawn hairpins survive conditioning and stay crash-capable |
 | 5 | Two roads crossing | Core feature — merged rendering, cars can collide there if simultaneous |
 | 6 | Two roads drawn along the *same* path | Rendered merged; cars will crash almost immediately — accepted as emergent fun |
 | 7 | 4th stroke when `maxLines` reached | Ignored silently (no feedback in v1) |
@@ -422,6 +434,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 6 | Very long strokes | **Truncate silently** at `strokeMaxLengthUnits` (edge case #2). |
 | 7 | Score counters (future M9) | **As proposed** — small translucent counters: top-left "made it", top-right "crashed". |
 | 8 | Car character design | **Dropped.** No eyes or facial features — the McQueen-inspired archetype was cut after the first visual review; `red-racer` is now a toy-like NASCAR-style stock car, same red palette, slightly more bricks (128 → 146, ART.md §8). |
+| 9 | Road forgiveness | **Required for young players.** Jerky input must never create punishing roads: every stroke is conditioned (arc-length smoothing + minimum-turn-radius floor, §5.1) so tremor can't build crash-traps. Deliberately drawn sharp turns must survive conditioning so high-speed crashes remain possible. The game is being designed for a 5-year-old learning the mouse. |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
 
