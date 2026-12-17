@@ -1,0 +1,21 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+
+# logs
+*.log
+npm-debug.log*
+
+# os junk
+.DS_Store
+Thumbs.db
+
+# editor
+.vscode/
+.idea/
+
+# env / local overrides
+*.local
+.env

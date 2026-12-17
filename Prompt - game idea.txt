@@ -1,0 +1,37 @@
+Create a plan for building a voxel art style game, called Line Racers.
+Code repo, use this folder: C:\Users\elliot\repos\personal\line-racers. Origin: https://github.com/Ellfish/line-racers. I have only created the repo, run git commands to connect the local folder to the origin and make the first commit when the plan is done. Include this prompt.
+Engine: WebGL with Three.js in HTML5 canvas, with TypeScript/JavaScript. 
+Target machine: relatively recent model laptop with integrated graphics, no dedicated graphics.
+
+UI: fullscreen, adapt to viewport of device. Black background. Very simple / minimal UI. 3D voxel style. 
+Camera: High-angle / Crossy Road-style oblique, fixed rotation, no depth-of-field blur. use a subtle vignette, and skip dynamic exposure 
+Motion: Damped / Lerped Smoothing
+FPS: target 60 fps minimum, smoothness should be favoured over quality of graphics and animations. The style should lean more towards simple than complex/realistic.
+Graphical elements: the main graphical elements are: line being drawn, line that has turned into a road (and maybe an animation between), a race car 
+  Line being drawn: as if by a paint brush. Colour can be white but perhaps glowing a little around the edge in thing rainbow colours.
+  Road: race track style, think mario cart / go karting / formula 1
+  Race car: make these colourful, blocky/voxel-style but still semi-detailed, and somewhat cartoonish and appealing to children.
+Main animation: cars colliding and then the voxel bricks falling apart 
+Physics engine: cars need to accelerate quickly along a line/road as they follow it, until a max speed is reached and then continue at that speed, perhaps slowing slightly as they go around bends - the tighter the bend, the more max speed they lose. The acceleration / speed behaviour should be put in a config that can be later refined easily. Similar to slot cars or hotwheel cars on a track, if the car is going too fast around a bend it will crash off the side of it. Cars can also crash into each other - this may become the main gameplay mechanism/appeal. A crash needs to have realistic looking physics as if the cars were truly made of blocks which come crashing and flying apart in a collision, retaining some of their momentum from before the collision.
+
+Devices supported: PC/Mac desktop/laptop with mouse, Android mobile (via browser), iphone (via browser)
+
+Game loop / gameplay is broken into steps: 
+
+"Draw lines" step: start by drawing one (or up to three) lines on the screen, by holding down the mouse click and moving or by dragging a finger across a touchscreen. The path of the line follows the path of the mouse or touch, and when it ends (the mouse click is let go / the touch is lifted), the path turns into a voxel art style road.
+
+There is no "next" or "start" button. After the third line is added, or after a short timeout where no additional lines have been started (say 3 seconds to start with, but make it easily configurable), the "cars appear" step occurs. Also make the max number of lines easily configurable.
+
+"Cars appear" step: voxel art race cars appear "revving" up at the start of reach line/road that was drawn. They appear to be dropped from above onto the road. For the first iteration, the only race car option will be loosely based on Lightning McQueen as an archetype/blueprint only -  do not try to directly copy the Disney Cars car himself. I will later iterate to add more types of race cars, so build that into the implementation to allow for it. This whole "cars appear" step doesn't require user input and can be animated and completed in about 2 seconds overall.
+
+"Drive" step: the cars accelerate quickly down their road, starting at the same time. 
+
+"Collide" step: if any of the cars cross paths at the same time (use collision detection), they crash and need to use the cool/captivating physics engine to animate the crash. Consider that there may be x amount of cars crashing into each other at the same time (perhaps need to cap the complexity of the calculation to a certain degree - an approximation of a crash at 60fps looks way better than an accurate crash at stuttery frame rates). 3 seconds after the collision (make it configurable), the pieces should being to fade out quickly (say 0.3 seconds - make it configurable)
+
+"Reach the end" step: the car should continue past the end of the road in the same direction it was travelling but very quickly fade out (say in the space of 0.3 seconds - make it configurable). 
+
+"End and reset" step: after all cars have either reached the end of the road or collided and finished fading out, the roads should also disappear and the game state completely resets to the start.
+
+Future idea (don't build to start with, but design the code to allow this feature if I decide to add it): the UI tracks two counts which are displayed at the top and accumulated across game resets: number of cars that made it to the end, and the number of cars that have crashed. This could add up to 100+ in a session. The counts would be a fun addition, and stay out of the way of drawing the lines/roads.
+
+Break this into small milestones where each step produces something I can run and test. List any edge cases or ambiguities you want me to clarify before writing code.
