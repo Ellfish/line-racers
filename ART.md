@@ -19,7 +19,9 @@ A car type is **code**: one TS data file, parsed at load into bricks → merged 
 (1 draw call per car). Bricks map 1:1 to debris positions for crashes.
 
 - **Canvas: 16 (x = forward) × 8 (y = up) × 8 (z = width).** The v1 car uses x 3..12, y 0..4, z 2..6.
-- **Anchor:** canvas cell (x=8, z=4) at authored y=0 rides the path centreline; +x is the heading.
+- **Anchor:** the point (8, 0, 4.5) — the centre of a car's footprint on its bottom face — rides the
+  path centreline; +x is the heading. Bricks are unit cubes spanning [x, x+1) × [y, y+1) × [z, z+1),
+  so the builder subtracts the anchor from brick positions to centre a model on its path point.
 - **Hard cap: 160 bricks per car** (debris budget `512` = 3 cars with headroom).
 - v1 cars are authored by hand in this format. Future option (not v1): sketch in MagicaVoxel and paste
   through a tiny `.vox`→layers converter script. **Rejected: `.glb`/mesh imports** — merged boxes beat
