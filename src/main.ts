@@ -2,7 +2,10 @@ import * as THREE from 'three'
 import { config } from './config'
 import { LIGHT_COLORS, PALETTE, type PaletteId } from './palette'
 import { startLoop } from './core/loop'
+import { GameState } from './core/state'
+import { createPointerInput } from './input/pointer'
 import { createGround } from './world/ground'
+import { LineGlow } from './world/lineGlow'
 
 // ---------------------------------------------------------------------------
 // DOM & renderer
@@ -266,6 +269,26 @@ function createFpsOverlay(): FpsOverlay {
 applyVignette()
 
 // ---------------------------------------------------------------------------
+// First-run hint (PLAN.md §12.1): faint HTML text shown in DRAW until the first
+// stroke moves, then fades out permanently for the page session (back only on reload).
+// ---------------------------------------------------------------------------
+
+/** Returns a callback that permanently dismisses the hint (idempotent). */
+function setupFirstRunHint(): () => void {
+  const hint = document.getElementById('first-run-hint')
+  if (!hint) return () => {}
+  if (!config.showFirstRunHint) return () => {}
+  hint.style.color = PALETTE.chrome
+  hint.classList.add('visible')
+  let dismissed = false
+  return () => {
+    if (dismissed) return
+    dismissed = true
+    hint.classList.remove('visible')
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Resize: track the visual viewport (dvh-safe on iOS) + orientation changes
 // ---------------------------------------------------------------------------
 
@@ -296,6 +319,21 @@ window.visualViewport?.addEventListener('resize', resize)
 resize()
 
 // ---------------------------------------------------------------------------
+// Gameplay (M2): live glowing lines + DRAW state + pointer input
+// ---------------------------------------------------------------------------
+
+const lineGlow = new LineGlow()
+scene.add(lineGlow.mesh)
+
+const dismissFirstRunHint = setupFirstRunHint()
+const gameState = new GameState(lineGlow, { onFirstStrokeMove: dismissFirstRunHint })
+createPointerInput(canvas, camera, {
+  onStrokeStart: (point) => gameState.onStrokeStart(point),
+  onStrokeMove: (point) => gameState.onStrokeMove(point),
+  onStrokeEnd: () => gameState.onStrokeEnd(),
+})
+
+// ---------------------------------------------------------------------------
 // Loop: fixed-step simulation + render every animation frame
 // ---------------------------------------------------------------------------
 
@@ -304,7 +342,8 @@ const fpsOverlay: FpsOverlay | null =
 
 startLoop({
   update: (stepSeconds) => {
-    // Dev-only M1 test scene animation; in production there is nothing to simulate yet.
+    gameState.update(stepSeconds)
+    // Dev-only M1 test scene animation (off by default since M2; never in production builds).
     devTestScene?.update(stepSeconds)
   },
   render: () => {

@@ -1,0 +1,454 @@
+import * as THREE from 'three'
+import { config } from '../config'
+import { LIGHT_COLORS } from '../palette'
+
+/**
+ * Live "paint brush" glowing lines (ART.md §5, PLAN.md §5.2).
+ *
+ * One mesh, one geometry, one ShaderMaterial for ALL strokes' ribbons (1 draw call). Buffers are
+ * preallocated for config.maxLines + 2 stroke slots of up to the max-length sample count, so drawing
+ * only updates typed arrays — no BufferGeometry / attribute allocations ever happen per pointer event.
+ * Each slot has its own contiguous range of vertices and indices; unused index entries are zero
+ * (degenerate triangles) so a single full-range draw call renders exactly the live ribbons.
+ *
+ * Shader: white core (#ffffff) with a rainbow edge glow — hue cycles by arc length plus a slow
+ * time drift (HSL from config, computed in-shader, not a palette entry) — soft falloff across the
+ * ribbon width, subtle pulse, additive blending.
+ *
+ * Slot lifecycle: beginStroke() → syncStroke() while drawing → commitStroke() (persists) or
+ * discardStroke() (fast fade). fadeAll() fades every ribbon (end-of-round placeholder) and calls
+ * back once all have finished fading. update(stepSeconds) advances the shader clock and fades.
+ */
+
+const VERTEX_SHADER = /* glsl */ `
+  attribute float aArc;
+  attribute float aSide;
+  attribute float aOpacity;
+  varying float vArc;
+  varying float vSide;
+  varying float vOpacity;
+
+  void main() {
+    vArc = aArc;
+    vSide = aSide;
+    vOpacity = aOpacity;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`
+
+const FRAGMENT_SHADER = /* glsl */ `
+  uniform float uTime;
+  uniform vec3 uCoreColor;
+  uniform float uSaturation;
+  uniform float uLightness;
+  uniform float uHueCyclesPerUnit;
+  uniform float uHueDrift;
+  uniform float uPulseSpeed;
+  uniform float uPulseAmplitude;
+  uniform float uPulseArcFrequency;
+  uniform float uCoreWidth;
+  uniform float uCoreSoftness;
+  uniform float uGlowFalloff;
+  uniform float uCoreIntensity;
+  uniform float uGlowIntensity;
+
+  varying float vArc;
+  varying float vSide;
+  varying float vOpacity;
+
+  // HSL (h in [0,1), s/l in [0,1]) -> RGB.
+  vec3 hslToRgb(float h, float s, float l) {
+    vec3 k = clamp(abs(mod(h * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
+    return l + s * (k - 0.5) * (1.0 - abs(2.0 * l - 1.0));
+  }
+
+  void main() {
+    // d: 0 at the ribbon centreline, 1 at its outer edges.
+    float d = clamp(abs(vSide), 0.0, 1.0);
+
+    // Hue cycles by arc length with a slow time drift; rainbow is computed here (not a palette entry).
+    float hue = fract(vArc * uHueCyclesPerUnit + uTime * uHueDrift);
+    vec3 rainbow = hslToRgb(hue, uSaturation, uLightness);
+
+    // White core in the middle, rainbow glow toward the edges, soft falloff across the width.
+    float coreMask = 1.0 - smoothstep(uCoreWidth, uCoreWidth + uCoreSoftness, d);
+    vec3 color =
+      uCoreColor * coreMask * uCoreIntensity +
+      rainbow * (1.0 - coreMask) * uGlowIntensity;
+    float falloff = pow(max(1.0 - d, 0.0), uGlowFalloff);
+
+    // Subtle pulse travelling along the line.
+    float pulse = 1.0 + uPulseAmplitude * sin(uTime * uPulseSpeed - vArc * uPulseArcFrequency);
+
+    gl_FragColor = vec4(color * falloff * pulse * vOpacity, 1.0);
+  }
+`
+
+/** Guards fixed-step floating-point drift so a fade finishes on its nominal step. */
+const FADE_EPSILON_MS = 1e-6
+
+interface StrokeSlot {
+  inUse: boolean
+  fading: boolean
+  fadeRemainingMs: number
+  fadeDurationMs: number
+  opacity: number
+  /** Number of sample points currently written (2 vertices each). */
+  sampleCount: number
+  /** Number of ribbon segments whose indices are currently live. */
+  segmentsWritten: number
+}
+
+export class LineGlow {
+  /** The single ribbon mesh — add to the scene. */
+  readonly mesh: THREE.Mesh
+
+  private readonly geometry: THREE.BufferGeometry
+  private readonly material: THREE.ShaderMaterial
+  private readonly slots: StrokeSlot[]
+  private readonly maxSamples: number
+  private readonly vertsPerSlot: number
+  private readonly segsPerSlot: number
+  private readonly halfWidth: number
+
+  private readonly positions: Float32Array
+  private readonly arcs: Float32Array
+  private readonly opacities: Float32Array
+  private readonly indices: Uint16Array | Uint32Array
+  private readonly positionAttr: THREE.BufferAttribute
+  private readonly arcAttr: THREE.BufferAttribute
+  private readonly opacityAttr: THREE.BufferAttribute
+  private readonly indexAttr: THREE.BufferAttribute
+
+  private elapsedSeconds = 0
+  private fadeAllPending = false
+  private onFadeAllDone: (() => void) | null = null
+
+  constructor() {
+    this.halfWidth = config.brushWidthUnits / 2
+    this.maxSamples = Math.floor(config.strokeMaxLengthUnits / config.strokeSampleStepUnits) + 2
+    // maxLines persistent ribbons + 1 slot for the live stroke + 1 spare for a discarded ribbon fading out.
+    const slotCount = config.maxLines + 2
+    this.vertsPerSlot = this.maxSamples * 2
+    this.segsPerSlot = this.maxSamples - 1
+    const totalVerts = this.vertsPerSlot * slotCount
+    const totalIndices = this.segsPerSlot * 6 * slotCount
+
+    this.positions = new Float32Array(totalVerts * 3)
+    this.arcs = new Float32Array(totalVerts)
+    const sides = new Float32Array(totalVerts)
+    this.opacities = new Float32Array(totalVerts)
+    this.indices =
+      totalVerts > 65535 ? new Uint32Array(totalIndices) : new Uint16Array(totalIndices)
+
+    // Side coordinate across the ribbon is constant: each sample has 2 vertices, side -1 then +1.
+    for (let slot = 0; slot < slotCount; slot++) {
+      for (let i = 0; i < this.maxSamples; i++) {
+        const v = slot * this.vertsPerSlot + i * 2
+        sides[v] = -1
+        sides[v + 1] = 1
+      }
+    }
+
+    this.positionAttr = new THREE.BufferAttribute(this.positions, 3).setUsage(
+      THREE.DynamicDrawUsage,
+    )
+    this.arcAttr = new THREE.BufferAttribute(this.arcs, 1).setUsage(THREE.DynamicDrawUsage)
+    this.opacityAttr = new THREE.BufferAttribute(this.opacities, 1).setUsage(
+      THREE.DynamicDrawUsage,
+    )
+    this.indexAttr = new THREE.BufferAttribute(this.indices, 1).setUsage(THREE.DynamicDrawUsage)
+
+    this.geometry = new THREE.BufferGeometry()
+    this.geometry.setAttribute('position', this.positionAttr)
+    this.geometry.setAttribute('aArc', this.arcAttr)
+    this.geometry.setAttribute('aSide', new THREE.BufferAttribute(sides, 1))
+    this.geometry.setAttribute('aOpacity', this.opacityAttr)
+    this.geometry.setIndex(this.indexAttr)
+
+    this.material = new THREE.ShaderMaterial({
+      vertexShader: VERTEX_SHADER,
+      fragmentShader: FRAGMENT_SHADER,
+      uniforms: {
+        uTime: { value: 0 },
+        // ART.md §5: core is #ffffff — the white entry exported by palette.ts (no inline hex; palette.ts is frozen in M2).
+        uCoreColor: { value: new THREE.Color(LIGHT_COLORS.directional) },
+        uSaturation: { value: config.brushGlow.saturation },
+        uLightness: { value: config.brushGlow.lightness },
+        uHueCyclesPerUnit: { value: config.brushGlow.hueCyclesPerUnit },
+        uHueDrift: { value: config.brushGlow.hueDriftCyclesPerSec },
+        uPulseSpeed: { value: config.brushGlow.pulseSpeedRadPerSec },
+        uPulseAmplitude: { value: config.brushGlow.pulseAmplitude },
+        uPulseArcFrequency: { value: config.brushGlow.pulseArcFrequencyRadPerUnit },
+        uCoreWidth: { value: config.brushGlow.coreWidth },
+        uCoreSoftness: { value: config.brushGlow.coreSoftness },
+        uGlowFalloff: { value: config.brushGlow.glowFalloff },
+        uCoreIntensity: { value: config.brushGlow.coreIntensity },
+        uGlowIntensity: { value: config.brushGlow.glowIntensity },
+      },
+      transparent: true,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      depthTest: true,
+      side: THREE.DoubleSide,
+    })
+
+    this.mesh = new THREE.Mesh(this.geometry, this.material)
+    // Ribbon geometry is rewritten in place — never let three cull it as a whole.
+    this.mesh.frustumCulled = false
+    this.mesh.renderOrder = 1
+
+    this.slots = []
+    for (let i = 0; i < slotCount; i++) {
+      this.slots.push({
+        inUse: false,
+        fading: false,
+        fadeRemainingMs: 0,
+        fadeDurationMs: 0,
+        opacity: 1,
+        sampleCount: 0,
+        segmentsWritten: 0,
+      })
+    }
+  }
+
+  /**
+   * Reserve a slot for a new live stroke. Returns the slot handle, or null if every slot is in use
+   * by a persistent/non-fading stroke (callers never draw more than maxLines + 1 at once).
+   */
+  beginStroke(): number | null {
+    let chosen = -1
+    for (let i = 0; i < this.slots.length; i++) {
+      if (!this.slots[i].inUse) {
+        chosen = i
+        break
+      }
+    }
+    if (chosen < 0) {
+      // All slots busy: recycle the fading slot closest to finishing (a nearly gone discarded stub).
+      let bestRemaining = Infinity
+      for (let i = 0; i < this.slots.length; i++) {
+        const slot = this.slots[i]
+        if (slot.fading && slot.fadeRemainingMs < bestRemaining) {
+          bestRemaining = slot.fadeRemainingMs
+          chosen = i
+        }
+      }
+      if (chosen < 0) return null
+      this.releaseSlot(chosen)
+    }
+    const slot = this.slots[chosen]
+    slot.inUse = true
+    slot.fading = false
+    slot.fadeRemainingMs = 0
+    slot.fadeDurationMs = 0
+    slot.opacity = 1
+    slot.sampleCount = 0
+    slot.segmentsWritten = 0
+    return chosen
+  }
+
+  /**
+   * Write/refresh the ribbon vertices for `points` (flat x,z pairs, `pointCount` points) in the slot.
+   * `points` is append-only while a stroke is drawing, but samples may roll back by a point or two
+   * when the provisional curve tail is re-finalized — the index buffer handles both directions.
+   */
+  syncStroke(handle: number, points: Float32Array, pointCount: number): void {
+    const slot = this.slots[handle]
+    if (!slot.inUse) return
+    const count = Math.min(pointCount, this.maxSamples, Math.floor(points.length / 2))
+    const vertexBase = handle * this.vertsPerSlot
+    const height = config.brushGlow.heightUnits
+
+    // Rewrite this slot's vertices from scratch: positions, arc length and opacity (max ~1000 points).
+    let arc = 0
+    let prevX = 0
+    let prevZ = 0
+    for (let i = 0; i < count; i++) {
+      const pi = i * 2
+      const x = points[pi]
+      const z = points[pi + 1]
+      const nPrevX = i > 0 ? points[pi - 2] : x
+      const nPrevZ = i > 0 ? points[pi - 1] : z
+      const nNextX = i < count - 1 ? points[pi + 2] : x
+      const nNextZ = i < count - 1 ? points[pi + 3] : z
+
+      // Tangent from neighbours; normal is its perpendicular in the ground plane.
+      let tx = nNextX - nPrevX
+      let tz = nNextZ - nPrevZ
+      const tLen = Math.hypot(tx, tz)
+      if (tLen > 1e-6) {
+        tx /= tLen
+        tz /= tLen
+      } else {
+        tx = 1
+        tz = 0
+      }
+      const offsetX = -tz * this.halfWidth
+      const offsetZ = tx * this.halfWidth
+
+      if (i > 0) arc += Math.hypot(x - prevX, z - prevZ)
+      prevX = x
+      prevZ = z
+
+      const v0 = vertexBase + i * 2
+      const p0 = v0 * 3
+      this.positions[p0] = x - offsetX
+      this.positions[p0 + 1] = height
+      this.positions[p0 + 2] = z - offsetZ
+      const p1 = p0 + 3
+      this.positions[p1] = x + offsetX
+      this.positions[p1 + 1] = height
+      this.positions[p1 + 2] = z + offsetZ
+
+      this.arcs[v0] = arc
+      this.arcs[v0 + 1] = arc
+      this.opacities[v0] = slot.opacity
+      this.opacities[v0 + 1] = slot.opacity
+    }
+
+    this.positionAttr.needsUpdate = true
+    this.arcAttr.needsUpdate = true
+    this.opacityAttr.needsUpdate = true
+
+    // Indices: only the changed tail of this slot's segment range is touched.
+    const indexBase = handle * this.segsPerSlot * 6
+    const oldSegments = slot.segmentsWritten
+    const newSegments = Math.max(0, count - 1)
+    let indexChanged = false
+
+    if (newSegments < oldSegments) {
+      // Rolled-back provisional samples: collapse the stale segments to degenerate (0, 0, 0).
+      for (let seg = newSegments; seg < oldSegments; seg++) {
+        const o = indexBase + seg * 6
+        this.indices[o] = 0
+        this.indices[o + 1] = 0
+        this.indices[o + 2] = 0
+        this.indices[o + 3] = 0
+        this.indices[o + 4] = 0
+        this.indices[o + 5] = 0
+      }
+      indexChanged = true
+    }
+
+    const startSeg = Math.min(oldSegments, newSegments)
+    for (let seg = startSeg; seg < newSegments; seg++) {
+      // Sample seg has vertices (left, right) at vertexBase + 2·seg, sample seg+1 follows.
+      const l0 = vertexBase + seg * 2
+      const o = indexBase + seg * 6
+      this.indices[o] = l0
+      this.indices[o + 1] = l0 + 1
+      this.indices[o + 2] = l0 + 2
+      this.indices[o + 3] = l0 + 1
+      this.indices[o + 4] = l0 + 3
+      this.indices[o + 5] = l0 + 2
+      indexChanged = true
+    }
+
+    if (indexChanged) this.indexAttr.needsUpdate = true
+    slot.segmentsWritten = newSegments
+    slot.sampleCount = count
+  }
+
+  /** Mark a valid, completed stroke as persistent (stays lit until the round ends). */
+  commitStroke(handle: number): void {
+    const slot = this.slots[handle]
+    if (!slot.inUse) return
+    slot.fading = false
+    slot.fadeRemainingMs = 0
+    slot.fadeDurationMs = 0
+    slot.opacity = 1
+  }
+
+  /** Discarded (too-short) stroke: fade its ribbon out quickly, then free the slot. */
+  discardStroke(handle: number): void {
+    const slot = this.slots[handle]
+    if (!slot.inUse) return
+    this.startFade(slot, config.discardedStrokeFadeMs)
+  }
+
+  /**
+   * Fade every ribbon out over `durationMs` (end-of-round fade), then invoke `onDone` once all
+   * slots are free. Ribbons already fading keep their remaining fade so nothing pops brighter.
+   */
+  fadeAll(durationMs: number, onDone: () => void): void {
+    for (const slot of this.slots) {
+      if (slot.inUse && !slot.fading) {
+        this.startFade(slot, durationMs)
+      }
+    }
+    this.fadeAllPending = true
+    this.onFadeAllDone = onDone
+  }
+
+  /** Advance the shader clock and all fade animations by one fixed step. */
+  update(stepSeconds: number): void {
+    this.elapsedSeconds += stepSeconds
+    this.material.uniforms.uTime.value = this.elapsedSeconds
+
+    const dtMs = stepSeconds * 1000
+    for (let i = 0; i < this.slots.length; i++) {
+      const slot = this.slots[i]
+      if (!slot.inUse || !slot.fading) continue
+
+      slot.fadeRemainingMs = Math.max(0, slot.fadeRemainingMs - dtMs)
+      if (slot.fadeRemainingMs <= FADE_EPSILON_MS) {
+        this.releaseSlot(i)
+      } else {
+        slot.opacity = slot.fadeDurationMs > 0 ? slot.fadeRemainingMs / slot.fadeDurationMs : 0
+        this.writeSlotOpacity(i, slot.opacity)
+      }
+    }
+
+    if (this.fadeAllPending) {
+      let anyInUse = false
+      for (const slot of this.slots) {
+        if (slot.inUse) {
+          anyInUse = true
+          break
+        }
+      }
+      if (!anyInUse) {
+        this.fadeAllPending = false
+        const done = this.onFadeAllDone
+        this.onFadeAllDone = null
+        done?.()
+      }
+    }
+  }
+
+  private startFade(slot: StrokeSlot, durationMs: number): void {
+    slot.fading = true
+    slot.fadeDurationMs = durationMs
+    slot.fadeRemainingMs = durationMs
+  }
+
+  /** Write the per-vertex opacity for every live vertex of the slot (fading ribbons). */
+  private writeSlotOpacity(handle: number, opacity: number): void {
+    const slot = this.slots[handle]
+    const start = handle * this.vertsPerSlot
+    const end = start + slot.sampleCount * 2
+    for (let v = start; v < end; v++) {
+      this.opacities[v] = opacity
+    }
+    this.opacityAttr.needsUpdate = true
+  }
+
+  /** Free a slot and collapse its live index range to degenerate triangles so it stops rendering. */
+  private releaseSlot(handle: number): void {
+    const slot = this.slots[handle]
+    const indexBase = handle * this.segsPerSlot * 6
+    const liveIndices = slot.segmentsWritten * 6
+    if (liveIndices > 0) {
+      this.indices.fill(0, indexBase, indexBase + liveIndices)
+      this.indexAttr.needsUpdate = true
+    }
+    slot.inUse = false
+    slot.fading = false
+    slot.fadeRemainingMs = 0
+    slot.fadeDurationMs = 0
+    slot.opacity = 1
+    slot.sampleCount = 0
+    slot.segmentsWritten = 0
+  }
+}

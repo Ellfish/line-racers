@@ -320,7 +320,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   Palette + instanced voxel pool; merged-geometry builder (the util cars will use).
   **Run & test:** 10,000-voxel test sculpture renders at 60fps; add/remove voxels works.
 
-- [ ] **M2 — Draw glowing lines** *(medium)*
+- [x] **M2 — Draw glowing lines** *(medium)*
   Pointer capture → smoothed polyline; live white-core/rainbow-glow brush ribbon; stroke validation
   (min/max length); `maxLines` + idle timeout logic (timeout just clears lines until M4 wires the next state);
   4th-stroke ignored; mid-stroke interrupt handled; **first-run hint** ("hold and drag to draw a line",

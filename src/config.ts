@@ -1,6 +1,6 @@
 /**
  * Every tunable in one place (PLAN.md §6). Tune the game by editing numbers here, never logic.
- * Milestones M0 ("Stage & shell") and M1 ("Voxel engine").
+ * Milestones M0 ("Stage & shell"), M1 ("Voxel engine") and M2 ("Draw glowing lines").
  */
 export const config = {
   /** Capacity of the dynamic instanced voxel pool (src/render/voxelRenderer.ts). */
@@ -57,14 +57,65 @@ export const config = {
     maxFrameDeltaMs: 250,
   },
 
+  // --- Gameplay: draw glowing lines (M2, PLAN.md §4–§6) ---------------------------------------
+
+  /** Lines per round. */
+  maxLines: 3,
+  /** Idle timeout in DRAW (ms) — armed only with ≥1 completed line and no active stroke. */
+  drawIdleTimeoutMs: 3000,
+  /** Strokes shorter than this total arc length are discarded (world units). */
+  strokeMinLengthUnits: 14,
+  /** Strokes longer than this are truncated at the cap (world units). */
+  strokeMaxLengthUnits: 1000,
+  /** Fixed arc-length resample step of the smoothed stroke polyline (world units). */
+  strokeSampleStepUnits: 1.0,
+  /** Pointer raw points closer than this to the previous emitted point are dropped (world units). */
+  strokeMinMoveUnits: 0.5,
+  /** Ribbon width of the live paint-brush line (world units). */
+  brushWidthUnits: 2.5,
+  /** Fast fade-out of a discarded (too-short) stroke's ribbon (ms). */
+  discardedStrokeFadeMs: 200,
+  /** Roads/lines fade duration (ms) — used by the end-of-round fade (PLAN.md §5.8, §6). */
+  roadFadeDurationMs: 300,
+  /** Faint "hold and drag to draw a line" hint until the first stroke moves (PLAN.md §12.1). */
+  showFirstRunHint: true,
+
+  /** Live paint-brush ribbon shader tunables (ART.md §5). Hue/rainbow is computed in-shader. */
+  brushGlow: {
+    /** Ribbon height above the ground surface (y = 0) — slightly above ground, no z-fighting. */
+    heightUnits: 0.06,
+    /** Fraction of the ribbon half-width where the white core is solid (0..1). */
+    coreWidth: 0.34,
+    /** Extra fraction of the half-width over which the core softens into the rainbow edge (0..1). */
+    coreSoftness: 0.28,
+    /** Edge falloff exponent across the ribbon: higher = glow tighter to the centre. */
+    glowFalloff: 1.3,
+    /** White-core brightness multiplier (ART.md §5 core colour is #ffffff, sourced from palette.ts). */
+    coreIntensity: 1.0,
+    /** Rainbow edge-glow brightness multiplier. */
+    glowIntensity: 1.25,
+    /** ART.md §5 edge glow HSL saturation / lightness. */
+    saturation: 0.9,
+    lightness: 0.6,
+    /** Hue cycling along the line: hue cycles per world unit of arc length. */
+    hueCyclesPerUnit: 0.05,
+    /** Slow hue drift over time: cycles per second. */
+    hueDriftCyclesPerSec: 0.08,
+    /** Subtle brightness pulse: angular speed (rad/s), amplitude (fraction), phase travel along arc (rad/unit). */
+    pulseSpeedRadPerSec: 3.2,
+    pulseAmplitude: 0.12,
+    pulseArcFrequencyRadPerUnit: 0.35,
+  },
+
   dev: {
     /** Show the dev-only FPS/frame-time overlay (also requires import.meta.env.DEV). */
     showFpsOverlay: true,
     /** How often the overlay text refreshes (ms) — 500 ≈ twice per second. */
     fpsOverlayIntervalMs: 500,
-    /** M1 dev-only test scene (also requires import.meta.env.DEV; never in production builds). */
+    /** M1 dev-only test scene (also requires import.meta.env.DEV; never in production builds).
+     *  Off by default since M2 — the real drawing gameplay is live. Code kept for M3 to delete. */
     testScene: {
-      enabled: true,
+      enabled: false,
       /** Deterministic stepped-pyramid sculpture: odd base side, tiers shrink by 2 cells each
        *  (29 → 27 → 25 → 23 → 21), each tier tierHeightVoxels tall → 9,495 voxels. */
       sculpture: {

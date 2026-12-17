@@ -55,11 +55,36 @@
         user-select: none;
         -webkit-user-select: none;
       }
+
+      /* First-run hint (PLAN.md §12.1): faint, out of the way; .visible toggled from main.ts.
+         Colour is set from palette.ts in JS — no inline colour here. */
+      #first-run-hint {
+        position: fixed;
+        left: 50%;
+        bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+        transform: translateX(-50%);
+        z-index: 2;
+        pointer-events: none;
+        font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        font-size: 14px;
+        line-height: 1.4;
+        letter-spacing: 0.04em;
+        white-space: nowrap;
+        user-select: none;
+        -webkit-user-select: none;
+        opacity: 0;
+        transition: opacity 0.6s ease;
+      }
+
+      #first-run-hint.visible {
+        opacity: 0.55;
+      }
     </style>
   </head>
   <body>
     <canvas id="stage"></canvas>
     <div id="vignette"></div>
+    <div id="first-run-hint">hold and drag to draw a line</div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
