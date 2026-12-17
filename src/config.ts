@@ -33,7 +33,7 @@ export const config = {
      *  The worst-case visible ground footprint (square viewport) has a half-extent of
      *  ~0.765 × viewUnits (≈ 84 units), so this overfills the camera view comfortably. */
     extentUnits: 224,
-    /** Voxel brick thickness; ground bricks are 1×1×thickness with their top face at y = 0. */
+    /** Ground box thickness; cell tops sit at y = 0. Ground cells are whole boxes, not 1×1 bricks. */
     thicknessUnits: 1,
   },
 
