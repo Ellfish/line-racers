@@ -310,7 +310,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 > Workflow: each milestone lands as small commits on `main`; tick its box here; include a "how to test" note
 > in the commit. All planning questions are resolved (§12) — nothing ahead needs a new decision.
 
-- [ ] **M0 — Stage & shell** *(small)*
+- [x] **M0 — Stage & shell** *(small)*
   Vite + TS + three.js; fullscreen black canvas; ortho Crossy-Road camera; subtle checker ground; CSS vignette;
   resize/orientation handling; fixed-step loop with dev FPS overlay.
   **Run & test:** `npm install && npm run dev` → black scene, correct angle on any window size, steady 60fps.
