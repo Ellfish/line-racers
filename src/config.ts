@@ -1,10 +1,11 @@
 /**
  * Every tunable in one place (PLAN.md §6). Tune the game by editing numbers here, never logic.
- * Milestones M0 ("Stage & shell"), M1 ("Voxel engine") and M2 ("Draw glowing lines").
+ * Milestones M0 ("Stage & shell"), M1 ("Voxel engine"), M2 ("Draw glowing lines") and M3 ("Roads").
  */
 export const config = {
-  /** Capacity of the dynamic instanced voxel pool (src/render/voxelRenderer.ts). */
-  voxelPoolCapacity: 20000,
+  /** Capacity of the dynamic instanced voxel pool (src/render/voxelRenderer.ts).
+   *  Worst case is three 1000-unit roads ≈ 21,000 unique cells, plus headroom. */
+  voxelPoolCapacity: 32000,
 
   camera: {
     /** Fixed tilt down from horizontal, in degrees. Never changes at runtime. */
@@ -80,6 +81,24 @@ export const config = {
   /** Faint "hold and drag to draw a line" hint until the first stroke moves (PLAN.md §12.1). */
   showFirstRunHint: true,
 
+  // --- Gameplay: voxel roads (M3, PLAN.md §5.1, §5.3, §6, §12.9) ------------------------------
+
+  /** Road width in grid cells; must be odd so the centre dash column fits (ART.md §1: 7). */
+  roadWidthVoxels: 7,
+  /** Red/white curb alternation length along the road (world units of arc length). */
+  curbPatternUnits: 4,
+  /** Centre dash pattern along arc length (world units): dashWhite for `on`, asphalt for `off`. */
+  dashPatternUnits: { on: 3, off: 3 },
+  /** Cap for the staggered line→road paving animation (ms); the whole road completes within it. */
+  roadBuildAnimMaxMs: 700,
+  /** Arc-length sub-step for stamping road rows; no outer-curb gaps at the radius floor. */
+  roadStampStepUnits: 0.4,
+  /** Path conditioning forgiveness: arc-length Gaussian smoothing window (world units). */
+  strokeSmoothWindowUnits: 3,
+  /** Path conditioning forgiveness: minimum turn radius floor (world units); tighter turns are
+   *  relaxed up to it, deliberate turns looser than it keep their real radius. */
+  minTurnRadiusUnits: 3,
+
   /** Live paint-brush ribbon shader tunables (ART.md §5). Hue/rainbow is computed in-shader. */
   brushGlow: {
     /** Ribbon height above the ground surface (y = 0) — slightly above ground, no z-fighting. */
@@ -112,41 +131,5 @@ export const config = {
     showFpsOverlay: true,
     /** How often the overlay text refreshes (ms) — 500 ≈ twice per second. */
     fpsOverlayIntervalMs: 500,
-    /** M1 dev-only test scene (also requires import.meta.env.DEV; never in production builds).
-     *  Off by default since M2 — the real drawing gameplay is live. Code kept for M3 to delete. */
-    testScene: {
-      enabled: false,
-      /** Deterministic stepped-pyramid sculpture: odd base side, tiers shrink by 2 cells each
-       *  (29 → 27 → 25 → 23 → 21), each tier tierHeightVoxels tall → 9,495 voxels. */
-      sculpture: {
-        baseSideVoxels: 29,
-        tiers: 5,
-        tierHeightVoxels: 3,
-        /** Centre cell (x, z) of the pyramid footprint. */
-        centerX: -29,
-        centerZ: 14,
-      },
-      /** Moving ribbon: voxels added ahead of a travelling point, removed behind it. */
-      ribbon: {
-        centerX: 0,
-        centerZ: 0,
-        radiusUnits: 10,
-        /** Voxel centre height above the ground (0.5 = brick resting on the ground). */
-        heightUnits: 0.5,
-        /** Angular speed around the orbit (rad/s). */
-        angularSpeedRadPerSec: 0.7,
-        /** Arc distance between consecutive voxels (world units). */
-        spacingUnits: 1,
-        /** Number of voxels kept alive on the ribbon. */
-        lengthVoxels: 44,
-      },
-      /** Hero car parked via the merged-geometry builder. */
-      racer: {
-        x: 0,
-        z: 0,
-        /** Yaw around the vertical axis, in degrees (0 = nose along +x). */
-        yawDeg: 0,
-      },
-    },
   },
 } as const

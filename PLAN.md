@@ -338,7 +338,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   **Run & test:** hint visible on load, gone after your first stroke; draw 1–3 glowing lines with mouse and
   (on a phone) touch; watch idle timeout clear them.
 
-- [ ] **M3 — Roads** *(medium)*
+- [x] **M3 — Roads** *(medium)*
   Path conditioning (§5.1 forgiveness: smoothing + curvature floor, §12.9); polyline → voxel road
   (asphalt, red/white curbs, dashed centre); staggered pop-in build animation replacing the glow line;
   crossing/self-overlap dedupe; roads persist until reset; M1 test scene deleted.
