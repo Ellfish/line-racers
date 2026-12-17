@@ -5,6 +5,7 @@
 > 60fps on integrated graphics, minimal UI, no buttons.
 
 **Original brief:** [`Prompt - game idea.txt`](./Prompt%20-%20game%20idea.txt) (committed verbatim with this plan).
+**Art & asset rules:** [`ART.md`](./ART.md) — palette, voxel scale, car authoring format, and the v1 hero car.
 
 **Decisions locked in during planning:**
 
@@ -169,8 +170,9 @@ frame-dependent factors.
 
 ### 5.4 Cars — data-driven models & the appear step
 
-- A car type = one data file: brick list (offset + palette colour), optional physics overrides, display name.
-  Registered in `cars/registry.ts`. **Adding a future car type = adding a data file, zero engine changes.**
+- A car type = one data file in the ASCII-layer format of [`ART.md`](./ART.md) (legend + layers,
+  optional physics overrides, display name). Registered in `cars/registry.ts`. **Adding a future car
+  type = adding a data file, zero engine changes.**
 - v1 ships one car: `red-racer` — an original, colourful, cartoonish voxel racer *loosely inspired by* the
   McQueen archetype (red body, number roundel, big eyes/windshield vibe) — **not a copy of the Disney design.**
 - Bricks build into one merged vertex-coloured geometry (1 draw call per car). Brick positions map 1:1 to
@@ -255,13 +257,13 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | ● `bendCrashFactor` | `1.18` | crash threshold (enabled in M7) |
 | ● `brakeAccel` | `24 u/s²` | decel when entering bends |
 | `cornerLookaheadUnits` | `8` | slow down *before* the corner |
-| `collisionDistanceUnits` | `3.6` | centre-to-centre crash distance |
-| `roadWidthVoxels` | `5` | odd width fits centre dashes |
+| `collisionDistanceUnits` | `4.5` | centre-to-centre crash distance (car width 5) |
+| `roadWidthVoxels` | `7` | odd width fits centre dashes; cars are 5 wide (ART.md §1) |
 | `roadBuildAnimMaxMs` | `700` | line→road stagger cap |
 | `strokeMinLengthUnits` | `14` | shorter strokes discarded |
 | `strokeMaxLengthUnits` | `1000` | longer strokes truncated |
 | `strokeSampleStepUnits` | `1.0` | polyline resample resolution |
-| `debrisBrickBudget` | `400` | hard cap across all crashes |
+| `debrisBrickBudget` | `512` | hard cap across all crashes (3 cars × ≤160 bricks, ART.md §2) |
 | `debrisInheritFactor` | `0.55` | momentum carried into bricks |
 | `debrisRadialImpulse` | `10 ± rand` | explosion spread |
 | `debrisGravity` | `60 u/s²` | gamey-heavy bricks |
@@ -414,12 +416,34 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 1 | First-run hint | **Yes.** A faint "hold and drag to draw a line" hint appears in `DRAW`; it fades permanently once the first stroke begins (returns only on a page reload). Config: `showFirstRunHint`. Landed in **M2**. |
 | 2 | Overspeed into a bend | **Yes** — the full brick explosion, the same system as car-vs-car crashes (§5.5, §5.7). |
 | 3 | Phone orientation | **Both** — near-free by design: the ortho camera already refits its frustum on resize/orientation change (portrait = narrower ground slice), so there is no code fork. Lock to one orientation later only if real-device testing turns up disproportionate complexity. |
-| 4 | Road width | **Fixed** at 5 voxels (`roadWidthVoxels`), never derived from stroke wobble. |
+| 4 | Road width | **Fixed**, never derived from stroke wobble. Width amended 5 → 7 voxels in the art pass (ART.md §1) so a 5-wide car fits with a brick of margin each side — the *fixedness* is unchanged. |
 | 5 | Two roads drawn along the same path | **Keep** — the near-instant crash is emergent fun (edge case #6). |
 | 6 | Very long strokes | **Truncate silently** at `strokeMaxLengthUnits` (edge case #2). |
 | 7 | Score counters (future M9) | **As proposed** — small translucent counters: top-left "made it", top-right "crashed". |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
+
+---
+
+## 13. Execution routing (multi-model workflow)
+
+How the work is distributed across models. Phase 1 also stays available as fallback/reviewer.
+
+| Phase | Model | Owns |
+|---|---|---|
+| 1 — plan & art | `opencode-go/glm-5.3` | PLAN.md, ART.md, architecture changes, diff reviews, debugging escalations, tricky math files if Phase 2 stalls |
+| 2 — core prototype | `opencode-go/deepseek-v4.1-flash` | **M0–M7**, one milestone per session: numbers only from `config.ts`, no new dependencies, stop-and-ask instead of improvising |
+| 3 — polish & shaders | `opencode-go/glm-5.3-flash` | **M8** + the art lift: brush-glow shader, road pop-in easing, drop/rev feel, baked voxel AO (ART.md §7), lighting balance, vignette |
+
+Handoff rules:
+
+- Every executor gets PLAN.md (plus ART.md for anything visual) as context; the milestone
+  checkboxes and commits are the shared source of truth.
+- Phase 3 must **not** introduce a post-processing pipeline — effects stay in-material/CSS,
+  and "AO" means baked vertex colour (ART.md §7).
+- Any perf regression or cross-module bug escalates back to the Phase 1 model.
+- Feel tuning (accel, bends, impulses) is done by editing `config.ts` directly — not by model iteration.
+- If M9 is green-lit: counting logic is Phase-2 work, counter styling is Phase-3 work.
 
 ---
 
