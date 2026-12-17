@@ -1,6 +1,7 @@
 /**
  * Every tunable in one place (PLAN.md §6). Tune the game by editing numbers here, never logic.
- * Milestones M0 ("Stage & shell"), M1 ("Voxel engine"), M2 ("Draw glowing lines") and M3 ("Roads").
+ * Milestones M0 ("Stage & shell"), M1 ("Voxel engine"), M2 ("Draw glowing lines"), M3 ("Roads")
+ * and M4 ("Cars appear").
  */
 export const config = {
   /** Capacity of the dynamic instanced voxel pool (src/render/voxelRenderer.ts).
@@ -98,6 +99,41 @@ export const config = {
   /** Path conditioning forgiveness: minimum turn radius floor (world units); tighter turns are
    *  relaxed up to it, deliberate turns looser than it keep their real radius. */
   minTurnRadiusUnits: 3,
+
+  // --- Gameplay: cars appear (M4, PLAN.md §4, §5.4, §6) --------------------------------------
+
+  /** Whole "cars appear" step budget (ms): the last car finishes revving within it (PLAN.md §6).
+   *  Per-car start stagger = (spawnStepTotalMs − carDropDurationMs − carRevDurationMs) / (cars − 1). */
+  spawnStepTotalMs: 2000,
+  /** Height above the road surface a car drops in from (world units). */
+  carDropHeightUnits: 40,
+  /** DROPPING duration per car (ms): fall + landing squash-bounce. */
+  carDropDurationMs: 600,
+  /** Part of carDropDurationMs spent on the ground squash-bounce after touchdown (ms). */
+  carDropBounceMs: 180,
+  /** Damped-fall exponential smoothing time constant (ms): soft start, gravity-feel finish. */
+  carDropSmoothTauMs: 35,
+  /** Landing bounce: initial squash depth (fraction of car height, 0..1). */
+  carSquashAmount: 0.18,
+  /** Landing bounce: exponential decay time constant of the rebound envelope (ms). */
+  carSquashDecayMs: 55,
+  /** Landing bounce: oscillation cycles inside the bounce window (1.5 = squash + two rebounds). */
+  carSquashCycles: 1.5,
+  /** Landing bounce: sideways bulge per unit of vertical squash (squash-and-stretch, 0..1). */
+  carSquashBulgeFactor: 0.35,
+  /** REVVING duration per car (ms) — rapid small roll/rock wobble, then settled idle. */
+  carRevDurationMs: 500,
+  /** Rev wobble: peak roll about the car's forward axis (radians). */
+  carRevRollRad: 0.06,
+  /** Rev wobble: peak pitch about the car's side axis (radians). */
+  carRevPitchRad: 0.025,
+  /** Rev wobble: roll rock frequency (Hz); pitch and scale pulse run at twice this. */
+  carRevFrequencyHz: 6,
+  /** Rev wobble: peak fractional vertical scale pulse. */
+  carRevScalePulse: 0.012,
+  /** M4 PLACEHOLDER hold after all cars settle (ms) before the fade — cars sit parked so the
+   *  moment is visible. M5 replaces this hold with the DRIVE step. */
+  spawnDoneHoldMs: 4000,
 
   /** Live paint-brush ribbon shader tunables (ART.md §5). Hue/rainbow is computed in-shader. */
   brushGlow: {

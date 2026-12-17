@@ -1,3 +1,4 @@
+import type { CarSpawner } from '../cars/spawn'
 import { config } from '../config'
 import { conditionStroke } from '../path/condition'
 import {
@@ -21,15 +22,26 @@ interface ActiveStroke {
   slot: number
 }
 
-/** Guards fixed-step floating-point drift so the timeout fires exactly on its nominal step. */
+/** Guards fixed-step floating-point drift so timers fire exactly on their nominal step. */
 const TIMER_EPSILON_MS = 1e-6
 /** Shared no-op callback for LineGlow fades (the state owns the round-end fade timing). */
 const NOOP = (): void => {}
 
 /**
- * Game state machine — M3 scope: the DRAW state plus the documented placeholder round end
- * (PLAN.md §4, §5.1, §5.3, §5.8, §10 edge cases #1, #2, #7–#9, #11–#13). Later states
- * (SPAWN / DRIVE / RESET) are not built yet.
+ * Round phases (PLAN.md §4). M4 scope — DRAW → SPAWN → (M4 HOLD placeholder) → FADE → DRAW:
+ *   DRAW  — draw up to config.maxLines valid strokes; each conditioned stroke becomes a road that
+ *           paves in as voxel bricks (M3). Input accepted only in this state.
+ *   SPAWN — starts once the last road build has finished: one car per road drops in, bounces and
+ *           revs at the road's start (staggered, all within config.spawnStepTotalMs). Input blocked.
+ *   HOLD  — M4 placeholder after all cars have settled: cars sit parked for config.spawnDoneHoldMs
+ *           so the moment is visible. M5 replaces HOLD with the DRIVE step.
+ *   FADE  — glow ribbons + road bricks + cars fade out together over config.roadFadeDurationMs,
+ *           then everything is cleared and the state returns to an empty DRAW (drawing works again).
+ */
+type RoundPhase = 'DRAW' | 'SPAWN' | 'HOLD' | 'FADE'
+
+/**
+ * Game state machine (PLAN.md §4, §5.1, §5.3, §5.4, §5.8, §10 edge cases #1, #2, #7–#9, #11–#13).
  *
  * DRAW rules:
  * - Up to config.maxLines valid completed strokes per round; a stroke shorter than
@@ -41,30 +53,36 @@ const NOOP = (): void => {}
  * - Idle timer config.drawIdleTimeoutMs: armed ONLY when ≥1 stroke is complete, no stroke is
  *   active, AND every road has finished paving. A new stroke suspends/resets it; it re-arms on
  *   stroke end (the roads must finish first). Zero lines → no timer (waits indefinitely).
- * - When maxLines is reached or the idle timer fires with ≥1 line, onRoundShouldEnd() runs — for
- *   M3 that's a placeholder that waits for in-flight road builds, fades glow ribbons + road bricks
- *   out over config.roadFadeDurationMs, then resets to an empty DRAW state.
- * - Input while at maxLines or during the round-end path (including while builds finish and
- *   during the fade) is ignored, so a 4th stroke attempt is silently dropped.
+ * - When maxLines is reached or the idle timer fires with ≥1 line, onRoundShouldEnd() fires —
+ *   the real DRAW → SPAWN trigger. Input is ignored from that moment on (including while road
+ *   builds finish, during SPAWN, HOLD and FADE), so a 4th stroke attempt is silently dropped.
  */
 export class GameState {
   private readonly glow: LineGlow
   private readonly roads: RoadBuilder
+  private readonly cars: CarSpawner
   private readonly callbacks: GameStateCallbacks
   /** Valid completed (conditioned) strokes of the current round, in draw order (max maxLines). */
   private readonly strokes: Stroke[] = []
   private active: ActiveStroke | null = null
-  /** True from the moment the round end begins until the reset completes (blocks input). */
-  private endingRound = false
-  /** True once the end-of-round fade has started (after all road builds finished). */
-  private endingFade = false
+  private phase: RoundPhase = 'DRAW'
+  /** True from the round-end trigger until SPAWN begins (waits for in-flight road builds). */
+  private spawnPending = false
+  /** Milliseconds counted toward the M4 hold before the round-end fade. */
+  private holdElapsedMs = 0
   /** Milliseconds counted toward the idle timeout (only accumulates while ≥1 line & no active stroke). */
   private idleElapsedMs = 0
   private firstMoveNotified = false
 
-  constructor(glow: LineGlow, pool: VoxelPool, callbacks: GameStateCallbacks = {}) {
+  constructor(
+    glow: LineGlow,
+    pool: VoxelPool,
+    cars: CarSpawner,
+    callbacks: GameStateCallbacks = {},
+  ) {
     this.glow = glow
     this.roads = new RoadBuilder(pool)
+    this.cars = cars
     this.callbacks = callbacks
   }
 
@@ -126,7 +144,7 @@ export class GameState {
     // Stroke ended: the idle timer re-arms from zero once every road build has finished.
     this.idleElapsedMs = 0
 
-    // Reaching maxLines begins the round-end path, which waits for in-flight road builds first.
+    // Reaching maxLines triggers the round end, which waits for in-flight road builds first.
     if (this.strokes.length >= config.maxLines) {
       this.onRoundShouldEnd()
     }
@@ -136,74 +154,92 @@ export class GameState {
   update(stepSeconds: number): void {
     this.glow.update(stepSeconds)
     this.roads.update(stepSeconds)
+    this.cars.update(stepSeconds)
 
-    // Round-end path owns the state until it resets to an empty DRAW (input already blocked).
-    if (this.endingRound) {
-      this.onRoundShouldEnd()
+    const dtMs = stepSeconds * 1000
+
+    // Round-end trigger fired (input already blocked): SPAWN begins as soon as the last in-flight
+    // road build has finished paving (edge case #13: cars appear right after the 3rd road).
+    if (this.spawnPending) {
+      if (this.roads.allBuildsFinished) {
+        this.spawnPending = false
+        this.phase = 'SPAWN'
+        this.cars.spawn(this.strokes)
+      }
       return
     }
 
-    // Idle timer is suspended while drawing, at 0 lines (edge case #11), and while any road is
-    // still paving its build animation (M3 — the idle timeout arms only once paving finishes).
-    if (this.active !== null || this.strokes.length === 0 || !this.roads.allBuildsFinished) return
+    if (this.phase === 'DRAW') {
+      // Idle timer is suspended while drawing, at 0 lines (edge case #11), and while any road is
+      // still paving its build animation (M3 — the idle timeout arms only once paving finishes).
+      if (this.active !== null || this.strokes.length === 0 || !this.roads.allBuildsFinished) return
 
-    // 3rd line: round end begins right after the last road's build animation finishes (#13).
-    if (this.strokes.length >= config.maxLines) {
-      this.onRoundShouldEnd()
+      // 3rd line: round end begins right after the last road's build animation finishes (#13).
+      if (this.strokes.length >= config.maxLines) {
+        this.onRoundShouldEnd()
+        return
+      }
+
+      this.idleElapsedMs += dtMs
+      if (this.idleElapsedMs >= config.drawIdleTimeoutMs - TIMER_EPSILON_MS) {
+        this.onRoundShouldEnd()
+      }
       return
     }
 
-    this.idleElapsedMs += stepSeconds * 1000
-    if (this.idleElapsedMs >= config.drawIdleTimeoutMs - TIMER_EPSILON_MS) {
-      this.onRoundShouldEnd()
+    if (this.phase === 'SPAWN') {
+      // SPAWN ends when every car has dropped, bounced, revved and settled (within spawnStepTotalMs).
+      if (!this.cars.allRevsFinished) return
+      // ===================== M4 PLACEHOLDER — HOLD =====================
+      // M5 replaces this hold with the DRIVE step: at this single swap point, start driving the
+      // cars along their roads instead of holding them parked for config.spawnDoneHoldMs.
+      this.phase = 'HOLD'
+      this.holdElapsedMs = 0
+      return
+    }
+
+    if (this.phase === 'HOLD') {
+      this.holdElapsedMs += dtMs
+      if (this.holdElapsedMs < config.spawnDoneHoldMs - TIMER_EPSILON_MS) return
+      // Round-end fade: glow + road bricks + cars fade out together over roadFadeDurationMs.
+      this.phase = 'FADE'
+      this.glow.fadeAll(config.roadFadeDurationMs, NOOP)
+      this.roads.startFade(config.roadFadeDurationMs)
+      this.cars.startFade(config.roadFadeDurationMs)
+      return
+    }
+
+    // FADE: once every fade has finished, clear roads/cars/strokes and return to an empty DRAW.
+    if (this.roads.fadeComplete && this.cars.fadeComplete) {
+      this.resetRound()
     }
   }
 
   /** Input is accepted only in DRAW, while no round-end path is running and fewer than maxLines are pending. */
   private acceptsInput(): boolean {
-    return !this.endingRound && this.strokes.length < config.maxLines
+    return this.phase === 'DRAW' && !this.spawnPending && this.strokes.length < config.maxLines
   }
 
   /**
-   * ============================ ROUND END — M3 PLACEHOLDER ============================
-   * M4 replaces this method with the transition to the cars-appear (SPAWN) step (PLAN.md §4,
-   * §5.8). M3 behaviour, driven every fixed step once `endingRound` is set:
-   *   1. First call initiates the round end (blocks input, zeroes the idle timer).
-   *   2. Wait until every in-flight road build has finished paving (edge case #13).
-   *   3. Fade glow ribbons + road bricks out over config.roadFadeDurationMs.
-   *   4. When the fade completes, clear roads/pool and reset to an empty DRAW state.
+   * DRAW → SPAWN trigger (3rd line completed, or idle timeout with ≥1 line). Blocks input
+   * immediately, zeroes the idle timer, and requests the SPAWN step. update() enters SPAWN as soon
+   * as every in-flight road build has finished paving (edge case #13).
    */
   private onRoundShouldEnd(): void {
-    if (!this.endingRound) {
-      this.endingRound = true
-      this.idleElapsedMs = 0
-      return
-    }
-
-    // 1) Wait for the last road's build animation to finish before fading anything.
-    if (!this.roads.allBuildsFinished) return
-
-    // 2) Fade glow ribbons and road bricks out together over the round fade duration.
-    if (!this.endingFade) {
-      this.endingFade = true
-      this.glow.fadeAll(config.roadFadeDurationMs, NOOP)
-      this.roads.startFade(config.roadFadeDurationMs)
-      return
-    }
-
-    // 3) Fade finished: clear the voxel pool + road dedupe Map and return to empty DRAW.
-    if (this.roads.fadeComplete) {
-      this.resetRound()
-    }
+    if (this.phase !== 'DRAW' || this.spawnPending) return
+    this.spawnPending = true
+    this.idleElapsedMs = 0
   }
 
   /** Clear the round and return to an empty DRAW state (no timer: waits for the first stroke). */
   private resetRound(): void {
     this.roads.clear()
+    this.cars.clear()
     this.strokes.length = 0
     this.active = null
     this.idleElapsedMs = 0
-    this.endingRound = false
-    this.endingFade = false
+    this.spawnPending = false
+    this.holdElapsedMs = 0
+    this.phase = 'DRAW'
   }
 }

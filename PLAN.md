@@ -345,7 +345,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   **Run & test:** draw shaky lines → smooth forgiving roads (no kink traps); draw a deliberate hairpin →
   the tight turn survives; cross two lines → clean merge; 3 roads or idle → fade + reset.
 
-- [ ] **M4 — Cars appear** *(medium)*
+- [x] **M4 — Cars appear** *(medium)*
   Car registry + model format; `red-racer` (NASCAR-style stock car, ART.md §8); drop + bounce + revving,
   staggered within the ~2s step; `SPAWN` state wired after the 3rd line / timeout.
   **Run & test:** draw 1–3 lines → cars drop from above and rev at each start point; then idle (drive is next).

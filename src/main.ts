@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { config } from './config'
 import { LIGHT_COLORS, PALETTE } from './palette'
+import { CarSpawner } from './cars/spawn'
 import { startLoop } from './core/loop'
 import { GameState } from './core/state'
 import { createPointerInput } from './input/pointer'
@@ -210,7 +211,7 @@ window.visualViewport?.addEventListener('resize', resize)
 resize()
 
 // ---------------------------------------------------------------------------
-// Gameplay (M2/M3): live glowing lines → conditioned voxel roads + DRAW state + pointer input
+// Gameplay (M2–M4): live glowing lines → conditioned voxel roads → cars drop/bounce/rev
 // ---------------------------------------------------------------------------
 
 const lineGlow = new LineGlow()
@@ -220,8 +221,12 @@ scene.add(lineGlow.mesh)
 const roadPool = new VoxelPool()
 scene.add(roadPool.mesh)
 
+// Race cars (M4): one merged mesh per car under a single scene-graph root.
+const carSpawner = new CarSpawner()
+scene.add(carSpawner.root)
+
 const dismissFirstRunHint = setupFirstRunHint()
-const gameState = new GameState(lineGlow, roadPool, {
+const gameState = new GameState(lineGlow, roadPool, carSpawner, {
   onFirstStrokeMove: dismissFirstRunHint,
 })
 createPointerInput(canvas, camera, {
