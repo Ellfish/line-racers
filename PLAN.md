@@ -483,6 +483,9 @@ Handoff rules:
 
 - Every executor gets PLAN.md (plus ART.md for anything visual) as context; the milestone
   checkboxes and commits are the shared source of truth.
+- **Any change to a `config.ts` value must name the key(s) and their old → new values** — in the
+  commit message and in the report back to the user. The user tunes the game by these keys and
+  needs to know exactly which dials moved.
 - Phase 3 must **not** introduce a post-processing pipeline — effects stay in-material/CSS,
   and "AO" means baked vertex colour (ART.md §7).
 - Any perf regression or cross-module bug escalates back to the Phase 1 model.
