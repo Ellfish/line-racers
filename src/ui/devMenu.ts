@@ -24,8 +24,9 @@ type RuntimeFlags = Record<string, boolean>
 /**
  * Minimal developer settings menu (PLAN.md §12.15) — DEV builds only, tree-shaken from production.
  *
- * A tiny panel of true/false toggles plus a close button, opened via F1 (keyboard) or a
- * two-finger triple tap (touch, src/input/touchGesture.ts). It will only ever hold simple
+ * A tiny panel of true/false toggles plus a close button, opened via F1 (keyboard) or — on touch —
+ * a two-finger triple tap or a one-finger long-press (~600ms; src/input/touchGesture.ts). It will
+ * only ever hold simple
  * toggles — no text or numeric fields. A full-screen backdrop blocks game input while open;
  * clicking the backdrop closes. Styling is inline (palette colours) so no dead CSS ships.
  */
