@@ -131,7 +131,7 @@ All cars share the 16 (x, forward) × 8 (y, up) × 8 (z, width) canvas, the (8, 
 ≤160-brick cap, and the orientation rule: forward = **+x = the RIGHT end of each row string** (nose
 at high x, tail at low x). Rows are z 0→7 (top→bottom); each row is x 0→15 (left→right = rear→front).
 The registry cycles per road in draw order: **stock-car → formula-one → rally-car**. No eyes or
-facial features anywhere (§12.8). Debris worst case: 146 + 123 + 129 = 398 ≤ 512 ✓.
+facial features anywhere (§12.8). Debris worst case: 146 + 123 + 126 = 395 ≤ 512 ✓.
 
 ### 8.1 `stock-car` (146 bricks) — NASCAR silhouette, recoloured
 
@@ -274,7 +274,7 @@ y=4 — rear wing upper element (x2), roll hoop (C)
 
 **Acceptance:** parsing yields exactly **123 bricks**.
 
-### 8.3 `rally-car` (129 bricks) — boxy rally hatch
+### 8.3 `rally-car` (126 bricks) — boxy rally hatch
 
 Leaf-green with a white roof (span x3–12): rear mudflap + front skid plate, dark skirts, W-Y-W
 door panels on both flanks, three yellow light lamps on the nose, tall glass cabin, white roof
@@ -344,13 +344,13 @@ y=5 — whip antenna (K at x4)
 ................
 ```
 
-**Acceptance:** parsing yields exactly **129 bricks**.
+**Acceptance:** parsing yields exactly **126 bricks**.
 
 ### Registry order
 
 `pickCarModel(roadIndex)` cycles `stock-car` → `formula-one` → `rally-car` in draw order — a
 full three-road round shows all three cars. Every model asserts its brick count in the shared
-dev check (146 / 123 / 129).
+dev check (146 / 123 / 126).
 
 ## 9. Recipe: adding a future car type
 
