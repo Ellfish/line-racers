@@ -365,6 +365,7 @@ export class CarController {
    *   P(careen this step) = 1 − e^(−careenSensitivityPerSec · (ratio − 1) · dt)
    */
   private careenCheck(stepSeconds: number): void {
+    if (!config.careenEnabled) return
     // Active in BOTH brake modes (§12.12): disabling braking makes careens MORE likely, never
     // impossible — braking off simply means the car arrives at every bend at full speed.
     const radiusNow = Math.min(this.vertexRadius[this.seg], this.vertexRadius[this.seg + 1] ?? Infinity)

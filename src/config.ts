@@ -157,6 +157,9 @@ export const config = {
   /** Careen formula (§12.12): sustained overspeed distance (world units) before risk accrues.
    *  Protects single conditioned tremor kinks (§12.9); genuine drawn corners sustain longer. */
   careenMinSustainUnits: 5,
+  /** Master switch for the careen formula (§12.15): false = cars never fly off bends — a
+   *  crash-free mode (e.g. a gentle introduction for young players). */
+  careenEnabled: true,
   /** FINISHED fade duration past the road end (ms): straight-line coast + fade out. */
   endFadeDurationMs: 300,
   /** Heading smoothing time constant (ms): the nose lags the tangent a touch through bends. */

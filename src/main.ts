@@ -6,6 +6,8 @@ import { startLoop } from './core/loop'
 import { GameState } from './core/state'
 import { createKeyboardShortcuts } from './input/keyboard'
 import { createPointerInput } from './input/pointer'
+import { createTwoFingerTripleTap } from './input/touchGesture'
+import type { DevMenu } from './ui/devMenu'
 import { VoxelPool } from './render/voxelRenderer'
 import { createGround } from './world/ground'
 import { LineGlow } from './world/lineGlow'
@@ -235,7 +237,19 @@ createPointerInput(canvas, camera, {
   onStrokeMove: (point) => gameState.onStrokeMove(point),
   onStrokeEnd: () => gameState.onStrokeEnd(),
 })
-createKeyboardShortcuts(() => gameState.onSkipRequested())
+// Developer settings menu (§12.15): F1 or a two-finger triple tap. DEV builds only — the
+// dynamic import keeps the menu module out of production bundles.
+let devMenu: DevMenu | null = null
+if (import.meta.env.DEV) {
+  void import('./ui/devMenu').then((module) => {
+    devMenu = module.createDevMenu()
+    createTwoFingerTripleTap(() => devMenu?.toggle())
+  })
+}
+createKeyboardShortcuts({
+  onSkip: () => gameState.onSkipRequested(),
+  onToggleDevMenu: () => devMenu?.toggle(),
+})
 
 // ---------------------------------------------------------------------------
 // Loop: fixed-step simulation + render every animation frame

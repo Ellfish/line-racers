@@ -158,6 +158,10 @@ frame-dependent factors.
   round end — cars drop and race once in-flight paving finishes. Mid-stroke, the stroke ends first
   (like lifting the pointer); with 0 roads or outside `DRAW` it does nothing. Desktop convenience —
   touch players keep using the idle timeout.
+- **Developer settings menu (§12.15):** F1 (desktop) or a two-finger triple tap (touch) opens a
+  minimal panel of simple true/false toggles with a close button — v1 flags: `careenEnabled`
+  (crash-free master switch) and `brakeForCorners`. Toggles are runtime-only (reset on reload);
+  DEV builds only; a full-screen backdrop blocks drawing while open.
 - Input outside the `DRAW` state is ignored by the state machine.
 
 ### 5.2 Live "paint brush" line (the drawing itself)
@@ -281,6 +285,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | ● `bendSlowFactor` | `0.92` | target fraction of the cornering limit |
 | ● `careenSensitivityPerSec` | `2.5` | careen risk rate per second of overspeed ratio (§12.12) |
 | ● `careenMinSustainUnits` | `5` | sustained overspeed before risk accrues — tremor guard (§12.9) |
+| ● `careenEnabled` | `true` | master switch for the careen formula — false = crash-free mode (§12.15) |
 | `cornerLookaheadUnits` | `10` | brakes *before* the corner; full-speed tight turns still overshoot (M7 crash material) |
 | `collisionDistanceUnits` | `4.5` | centre-to-centre crash distance (car width 5) |
 | `roadWidthVoxels` | `7` | odd width fits centre dashes; cars are 5 wide (ART.md §1) |
@@ -432,6 +437,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 26 | WebGL context lost | Detected → auto-reload (v1 simplicity) |
 | 27 | Sustained frame-budget overrun | First levers are config, not code: `debrisBrickBudget`, `roadWidthVoxels`, `dprCap` |
 | 28 | Spacebar during DRAW | Skips the wait: ≥1 road → immediate round end (cars drop after paving finishes, ≤700ms); mid-stroke → stroke ends first; 0 roads or non-DRAW phases → ignored |
+| 29 | Dev settings menu open | Full-screen backdrop blocks drawing; toggles apply immediately at runtime and reset to file defaults on reload; DEV builds only (§12.15) |
 
 ---
 
@@ -464,6 +470,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 12 | Corner brakes & careen | **Weak brakes + careen formula.** After testing flat-out mode, brakes stay ON but at 10% power (12 u/s²) so corners are regularly overshot; the bend-crash logic is now probabilistic — ratio = v²/(grip·R) at the car's current position, a sustain gate (5u) that ignores conditioned tremor kinks (§12.9), then P(careen) per step scaling with (ratio − 1). Tighter × faster = more likely to fly off. M5 shows careens as coast-off-and-fade; M7 upgrades to the debris explosion. The careen formula runs in BOTH brake modes — disabling braking makes careens more likely, never impossible. |
 | 13 | Launch burnout | **Planned (user note).** On launch from rest at the start of DRIVE: rear-wheel burnout — brief smoke puffs plus rubber strips on the road for a short section. Spec: ART.md §10; lands as a post-M7 art pass reusing M7's transient-brick machinery. |
 | 14 | Spacebar skip | **Added (user, mid-tuning).** Space ends the draw-phase wait: whatever roads exist immediately advance to the car drop (an active stroke ends first, like lifting the pointer). Desktop convenience only — touch players keep using the idle timeout. |
+| 15 | Dev settings menu | **Added (user).** F1 (desktop/laptop) or a two-finger triple tap (touch) opens a minimal dev settings panel: simple true/false toggles plus a close button, nothing else — v1 flags: `careenEnabled` (new crash-free master switch, default on) and `brakeForCorners`. Toggles write runtime config directly (reset on reload); DEV builds only, tree-shaken from production. If two-finger triple tap proves unreliable on real touch hardware, long-press is the agreed drop-in alternative. |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
 
