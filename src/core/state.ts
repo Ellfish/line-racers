@@ -60,6 +60,8 @@ type RoundPhase = 'DRAW' | 'SPAWN' | 'DRIVE' | 'FADE'
  * - When maxLines is reached or the idle timer fires with ≥1 line, onRoundShouldEnd() fires —
  *   the real DRAW → SPAWN trigger. Input is ignored from that moment on (including while road
  *   builds finish, during SPAWN, DRIVE and FADE), so a 4th stroke attempt is silently dropped.
+ * - Spacebar skips the draw wait (§12.14): with ≥1 road it requests the round end immediately;
+ *   in other phases it does nothing.
  */
 export class GameState {
   private readonly glow: LineGlow
@@ -233,6 +235,18 @@ export class GameState {
   /** Input is accepted only in DRAW, while no round-end path is running and fewer than maxLines are pending. */
   private acceptsInput(): boolean {
     return this.phase === 'DRAW' && !this.spawnPending && this.strokes.length < config.maxLines
+  }
+
+  /**
+   * Spacebar: skip the draw-phase wait (decision §12.14). With ≥1 completed road, immediately
+   * requests the round end — cars drop and race once in-flight paving finishes (≤ 700ms). Any
+   * active stroke is ended first, exactly like lifting the pointer; with 0 roads nothing happens.
+   */
+  onSkipRequested(): void {
+    if (this.phase !== 'DRAW' || this.spawnPending) return
+    if (this.active !== null) this.onStrokeEnd()
+    if (this.strokes.length === 0) return
+    this.onRoundShouldEnd()
   }
 
   /**

@@ -4,6 +4,7 @@ import { LIGHT_COLORS, PALETTE } from './palette'
 import { CarSpawner } from './cars/spawn'
 import { startLoop } from './core/loop'
 import { GameState } from './core/state'
+import { createKeyboardShortcuts } from './input/keyboard'
 import { createPointerInput } from './input/pointer'
 import { VoxelPool } from './render/voxelRenderer'
 import { createGround } from './world/ground'
@@ -234,6 +235,7 @@ createPointerInput(canvas, camera, {
   onStrokeMove: (point) => gameState.onStrokeMove(point),
   onStrokeEnd: () => gameState.onStrokeEnd(),
 })
+createKeyboardShortcuts(() => gameState.onSkipRequested())
 
 // ---------------------------------------------------------------------------
 // Loop: fixed-step simulation + render every animation frame

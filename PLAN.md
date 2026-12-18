@@ -124,7 +124,7 @@ all road voxels = 1 `InstancedMesh`, live line = 1 shader mesh, each car = 1 mer
 
 | State | Enter | Exit | Timing |
 |---|---|---|---|
-| `DRAW` | game start / after reset | `lines == maxLines` **or** idle ≥ `drawIdleTimeoutMs` with ≥1 line and no active stroke | open-ended; timer not armed at 0 lines |
+| `DRAW` | game start / after reset | `lines == maxLines` **or** idle ≥ `drawIdleTimeoutMs` with ≥1 line and no active stroke **or** spacebar pressed (§12.14) | open-ended; timer not armed at 0 lines |
 | `SPAWN` | last road finished building | all cars revved or `spawnStepTotalMs` elapsed | ~2s [config] |
 | `DRIVE` | spawn complete | every car is `CRASHED` (faded) or `FINISHED` (faded) | varies |
 | `RESET` | all cars resolved | roads faded + scene cleared → `DRAW` | `roadFadeDurationMs` |
@@ -154,6 +154,10 @@ frame-dependent factors.
   that floor, endpoints anchored. Hand tremor (a young child's especially) must never create a
   crash-trap road; deliberately drawn sharp turns survive conditioning intact, so cornering risk stays
   a choice — and even a floored turn remains crash-capable at speed (§5.5).
+- **Spacebar skip (§12.14):** pressing Space during `DRAW` with ≥1 road immediately requests the
+  round end — cars drop and race once in-flight paving finishes. Mid-stroke, the stroke ends first
+  (like lifting the pointer); with 0 roads or outside `DRAW` it does nothing. Desktop convenience —
+  touch players keep using the idle timeout.
 - Input outside the `DRAW` state is ignored by the state machine.
 
 ### 5.2 Live "paint brush" line (the drawing itself)
@@ -427,6 +431,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 25 | Accidental zoom / double-tap / context menu | `touch-action: none`, gestures suppressed on canvas |
 | 26 | WebGL context lost | Detected → auto-reload (v1 simplicity) |
 | 27 | Sustained frame-budget overrun | First levers are config, not code: `debrisBrickBudget`, `roadWidthVoxels`, `dprCap` |
+| 28 | Spacebar during DRAW | Skips the wait: ≥1 road → immediate round end (cars drop after paving finishes, ≤700ms); mid-stroke → stroke ends first; 0 roads or non-DRAW phases → ignored |
 
 ---
 
@@ -458,6 +463,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 11 | Car pace | **F1-style.** Much faster after first playtest: maxSpeed 28 → 64 u/s, launch 60 u/s², carbon-slam brakes 120 u/s², grip 130 u/s², lookahead 10u, heading τ 60ms. Gentle bends stay nearly flat-out; deliberately tight turns demand real braking — full-speed entries overshoot (clamp in M5, crash in M7). |
 | 12 | Corner brakes & careen | **Weak brakes + careen formula.** After testing flat-out mode, brakes stay ON but at 10% power (12 u/s²) so corners are regularly overshot; the bend-crash logic is now probabilistic — ratio = v²/(grip·R) at the car's current position, a sustain gate (5u) that ignores conditioned tremor kinks (§12.9), then P(careen) per step scaling with (ratio − 1). Tighter × faster = more likely to fly off. M5 shows careens as coast-off-and-fade; M7 upgrades to the debris explosion. |
 | 13 | Launch burnout | **Planned (user note).** On launch from rest at the start of DRIVE: rear-wheel burnout — brief smoke puffs plus rubber strips on the road for a short section. Spec: ART.md §10; lands as a post-M7 art pass reusing M7's transient-brick machinery. |
+| 14 | Spacebar skip | **Added (user, mid-tuning).** Space ends the draw-phase wait: whatever roads exist immediately advance to the car drop (an active stroke ends first, like lifting the pointer). Desktop convenience only — touch players keep using the idle timeout. |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
 
