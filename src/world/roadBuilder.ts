@@ -108,6 +108,22 @@ export class RoadBuilder {
   }
 
   /**
+   * True when the world point (x, z) lies on a road of this round: either an interior full cell
+   * (round-wide `dedupe` map) or a curb sub-voxel brick (round-wide `curbDedupe` map). Map
+   * lookups only — the debris system consults this at ground-contact moments, never per frame.
+   */
+  isRoadAt(x: number, z: number): boolean {
+    if (this.dedupe.has(`${Math.floor(x)},${Math.floor(z)}`)) return true
+    const edgeQ = config.roadEdgeSubvoxelUnits
+    if (edgeQ > 0 && edgeQ < 1 && this.curbDedupe.size > 0) {
+      const sx = Math.floor(x / edgeQ)
+      const sz = Math.floor(z / edgeQ)
+      if (this.curbDedupe.has(`${sx},${sz}`)) return true
+    }
+    return false
+  }
+
+  /**
    * Stamp a conditioned polyline as a new road and queue its paving animation. Cells already
    * claimed by an earlier road (or earlier in this road) are skipped; interior cells supersede
    * curb sub-bricks in their footprint.

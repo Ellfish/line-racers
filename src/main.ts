@@ -7,6 +7,7 @@ import { GameState } from './core/state'
 import { createKeyboardShortcuts } from './input/keyboard'
 import { createPointerInput } from './input/pointer'
 import { createTwoFingerTripleTap } from './input/touchGesture'
+import { DebrisSystem } from './physics/debris'
 import type { DevMenu } from './ui/devMenu'
 import { VoxelPool } from './render/voxelRenderer'
 import { createGround } from './world/ground'
@@ -228,8 +229,12 @@ scene.add(roadPool.mesh)
 const carSpawner = new CarSpawner()
 scene.add(carSpawner.root)
 
+// Crash debris (M7): one preallocated instanced pool shared by all crashes of the round.
+const debris = new DebrisSystem()
+scene.add(debris.mesh)
+
 const dismissFirstRunHint = setupFirstRunHint()
-const gameState = new GameState(lineGlow, roadPool, carSpawner, {
+const gameState = new GameState(lineGlow, roadPool, carSpawner, debris, {
   onFirstStrokeMove: dismissFirstRunHint,
 })
 createPointerInput(canvas, camera, {

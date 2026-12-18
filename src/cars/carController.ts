@@ -3,6 +3,8 @@ import { config } from '../config'
 import { emit } from '../core/events'
 import { damp } from '../core/math'
 import type { Stroke } from '../path/stroke'
+import type { DebrisSystem } from '../physics/debris'
+import type { Brick } from './model'
 import { CAR_REST_Y, type SpawnedCarHandle } from './spawn'
 
 /**
@@ -29,9 +31,10 @@ import { CAR_REST_Y, type SpawnedCarHandle } from './spawn'
  *     exceeds careenMinSustainUnits — single conditioned tremor kinks (§12.9) never sustain long
  *     enough to qualify, genuinely drawn corners do. Then per step:
  *       P(careen) = 1 − e^(−careenSensitivityPerSec · (ratio − 1) · dt)
- *     M5 consequence: CAREENED — slide off along the momentum tangent while spinning out into
- *     the corner's turn direction (asymptotic ≤ careenMaxSpinRad, §12.16), fading as it goes.
- *     M7 replaces the coast-and-fade with the brick-explosion crash animation.
+ *     M7 consequence: CAREENED — the car explodes into its own bricks via the shared debris
+ *     system (src/physics/debris.ts, §5.7): momentum-inheriting burst from the car's position,
+ *     tumbling/bouncing/settling, 3s hold from the last crash then 0.3s fade. The car mesh is
+ *     disposed and 'carCrashed' is emitted at the crash moment; debris owns the rest of the timeline.
  *   - Heading: the tangent at s is the damping target (unwrapped angle so it never jumps at ±π);
  *     the visible heading follows it through core/math.ts damp() with config.carHeadingTauMs, so
  *     the nose lags a touch through bends — the slight drift feel of PLAN.md §4 / §5.5.
@@ -46,9 +49,10 @@ import { CAR_REST_Y, type SpawnedCarHandle } from './spawn'
  *     material disposed, holder detached from the scene graph, resolved = true and the
  *     'carFinished' event is emitted.
  *
- * M6 adds the car-vs-car collision exit: crashFromCollision(partnerSideSign) reuses the same
- * coast + spin + fade placeholder, but spins away from the partner. Detection runs in the state
- * machine (src/core/state.ts) before controllers advance each fixed step (PLAN.md §5.6).
+ * M6/M7 car-vs-car collision exit: crashFromCollision(partnerSideSign, crashX, crashZ) triggers
+ * the same brick explosion with the radial burst centred on the contact midpoint passed by the
+ * state machine. Detection runs in the state machine (src/core/state.ts) before controllers
+ * advance each fixed step (PLAN.md §5.6).
  *
  * Fixed-step only: the state machine calls update() once per 60 Hz simulation step. update() does
  * not allocate — only preallocated arrays (cumulative lengths, per-sample turn radii) and scalars.
@@ -66,9 +70,8 @@ const DEV_LOG_INTERVAL_MS = 250
 const CAR_STATE = {
   Driving: 0,
   Finished: 1,
-  /** Left the road mid-bend (careen, §12.12): coasting off + fading — the M5 crash placeholder. */
-  Careened: 2,
-  Resolved: 3,
+  /** Faded out / crashed and handed to the debris system (terminal). */
+  Resolved: 2,
 } as const
 type CarState = (typeof CAR_STATE)[keyof typeof CAR_STATE]
 
@@ -93,6 +96,8 @@ export class CarController {
   private readonly holder: THREE.Group
   private readonly mesh: THREE.Mesh
   private readonly material: THREE.MeshLambertMaterial
+  private readonly bricks: readonly Brick[]
+  private readonly debris: DebrisSystem
   private readonly points: Float32Array
   private readonly pointCount: number
   /** Cumulative arc length at each sample: cum[0] = 0, cum[pointCount − 1] = total length. */
@@ -126,12 +131,6 @@ export class CarController {
   private coastZ = 0
   /** Sustained overspeed distance (world units) feeding the careen formula (§12.12). */
   private overspeedDist = 0
-  /** Careen spin-out (§12.16): unwrapped tangent angle at the moment of flying off (momentum). */
-  private careenBaseTangent = 0
-  /** Careen spin-out (§12.16): spin direction — +1 continues the corner's turn direction. */
-  private careenSpinDir = 1
-  /** Careen spin-out (§12.16): ms since flying off, driving the asymptotic spin. */
-  private careenSpinElapsedMs = 0
   private fadeElapsedMs = 0
 
   // Dev-only tuning log state (rate-limited; never touched in production builds).
@@ -139,10 +138,12 @@ export class CarController {
   private lastVLimit = Infinity
   private lastTarget = 0
 
-  constructor(car: SpawnedCarHandle, carIndex: number) {
+  constructor(car: SpawnedCarHandle, carIndex: number, debris: DebrisSystem) {
     this.holder = car.holder
     this.mesh = car.mesh
     this.material = car.material
+    this.bricks = car.bricks
+    this.debris = debris
     const stroke: Stroke = car.stroke
     this.points = stroke.points
     this.pointCount = stroke.pointCount
@@ -236,13 +237,16 @@ export class CarController {
         this.careenCheck(stepSeconds)
       }
     } else {
-      // FINISHED / CAREENED: keep coasting straight along the captured direction at final speed.
+      // FINISHED: keep coasting straight along the captured direction at final speed.
       this.s += this.v * stepSeconds
-      if (this.state === CAR_STATE.Careened) this.updateCareenSpin(stepSeconds)
       this.updateFinishedPose(stepSeconds)
     }
 
-    if (this.state === CAR_STATE.Finished || this.state === CAR_STATE.Careened) {
+    // Crashed this step: the debris system owns the consequence; the controller is done.
+    // (Cast: TypeScript narrows `state` across the branches and can't see careenCheck's mutation.)
+    if ((this.state as number) === CAR_STATE.Resolved) return
+
+    if (this.state === CAR_STATE.Finished) {
       this.fadeElapsedMs += dtMs
       const opacity = 1 - this.fadeElapsedMs / this.fadeDurationMs
       this.material.opacity = opacity > 0 ? opacity : 0
@@ -390,16 +394,16 @@ export class CarController {
   }
 
   /**
-   * Car-vs-car collision exit (M6, PLAN.md §5.6): same coast + spin + fade placeholder as
-   * enterCareened(), but the spin runs AWAY from the partner. `partnerSideSign` is the side of
-   * the partner relative to this car's step direction (sign of cross(dir, partner − this), ±1),
-   * so the spin direction is its opposite. Momentum stays this car's own segment tangent. The
-   * resolve path already emits 'carCrashed'. No-op unless still DRIVING, so a car that already
-   * crashed/exited this step is never triggered twice (edge #16).
+   * Car-vs-car collision exit (M6/M7, PLAN.md §5.6, §5.7): explodes the car's bricks at the
+   * contact midpoint `(crashX, crashZ)` passed by the state machine, carrying this car's own
+   * momentum (its current segment tangent × speed). `_partnerSideSign` is retained from the M6
+   * collision pairing (the side of the partner relative to this car's step direction); the
+   * debris burst is symmetric per brick, so no spin side is needed. No-op unless still DRIVING,
+   * so a car that already crashed/exited this step is never triggered twice (edge #16).
    */
-  crashFromCollision(partnerSideSign: number): void {
+  crashFromCollision(_partnerSideSign: number, crashX: number, crashZ: number): void {
     if (this.state !== CAR_STATE.Driving) return
-    this.enterCareened(partnerSideSign > 0 ? -1 : 1, 'CRASHED (collision)')
+    this.enterCareened('CRASHED (collision)', crashX, crashZ)
   }
 
   /**
@@ -430,79 +434,52 @@ export class CarController {
     if (this.overspeedDist < config.careenMinSustainUnits) return
     const p = 1 - Math.exp(-config.careenSensitivityPerSec * (ratio - 1) * stepSeconds)
     if (Math.random() < p) {
-      this.enterCareened(this.turnDirectionAt(this.seg), 'CAREENED OFF')
+      // Bend careen (edge #17): explode at the car's own current position.
+      this.enterCareened('CAREENED OFF', this.holder.position.x, this.holder.position.z)
     }
   }
 
   /**
-   * Flew off the road (careen formula, §12.12) or collided with another car (M6, §5.6): slide off
-   * along the MOMENTUM direction — the segment tangent the position was following, not the lagged
-   * heading — while spinning out in `spinDir` (the corner's turn direction, or away from the
-   * collision partner) asymptotically ≤ careenMaxSpinRad (§12.16), fading as it goes.
-   * (Placeholder consequence: M7 replaces the fade with the brick-explosion crash animation.)
+   * Flew off the road (careen formula, §12.12) or collided with another car (M6, §5.6):
+   * M7 consequence (§5.7) — the car bursts into its own bricks via the shared debris system.
+   * Bricks inherit the car's momentum at departure (current segment tangent × speed), plus a
+   * radial burst from `(crashX, crashZ)` (bend: own position; collision: contact midpoint).
+   * The debris pool owns the tumble/bounce/hold/fade timeline; here the car mesh is released,
+   * 'carCrashed' is emitted at the crash moment and the controller is resolved immediately.
    */
-  private enterCareened(spinDir: number, cue: string): void {
-    this.state = CAR_STATE.Careened
-    this.fadeElapsedMs = 0
-    // Momentum (§12.16): the car's position was following the polyline, so its velocity at the
-    // moment of departure is the current segment tangent.
-    this.careenBaseTangent = this.tangentAngle
-    this.finalDx = Math.cos(this.tangentAngle)
-    this.finalDz = Math.sin(this.tangentAngle)
-    this.setTangentTarget(this.tangentAngle)
-    this.careenSpinDir = spinDir
-    this.careenSpinElapsedMs = 0
-    this.coastS0 = this.s
-    this.coastX = this.holder.position.x
-    this.coastZ = this.holder.position.z
+  private enterCareened(cue: string, crashX: number, crashZ: number): void {
+    const posX = this.holder.position.x
+    const posY = this.holder.position.y
+    const posZ = this.holder.position.z
+    const yaw = this.holder.rotation.y
+    const velX = Math.cos(this.tangentAngle) * this.v
+    const velZ = Math.sin(this.tangentAngle) * this.v
+
+    this.debris.explodeCar(this.bricks, posX, posZ, posY, yaw, velX, velZ, crashX, crashZ)
+
+    // M7 event semantics: the crash is counted when it happens (not after a fade), the mesh is
+    // disposed at once (its bricks now live in the debris pool), and the controller is resolved.
+    this.state = CAR_STATE.Resolved
     this.overspeedDist = 0
-
-    this.material.transparent = true
-    this.material.opacity = 1
-    this.material.needsUpdate = true
-
+    this.mesh.geometry.dispose()
+    this.material.dispose()
+    this.holder.removeFromParent()
     if (this.devLogEnabled) {
       console.log(`${this.label} ${cue} s=${this.s.toFixed(1)} v=${this.v.toFixed(2)}`)
     }
-    this.logElapsedMs = 0
+    emit('carCrashed')
   }
 
-  /**
-   * Careen spin-out (§12.16): the heading target sweeps from the momentum tangent into the
-   * corner's turn direction, asymptotically toward careenMaxSpinRad with time constant
-   * careenSpinTauMs — a rapid spin that eases off, carrying the corner's angular momentum,
-   * never a snap.
-   */
-  private updateCareenSpin(stepSeconds: number): void {
-    this.careenSpinElapsedMs += stepSeconds * 1000
-    const tauMs = Math.max(config.careenSpinTauMs, EPSILON_MS)
-    const spin = config.careenMaxSpinRad * (1 - Math.exp(-this.careenSpinElapsedMs / tauMs))
-    this.setTangentTarget(this.careenBaseTangent + this.careenSpinDir * spin)
-  }
-
-  /** Turn direction at a segment: +1 continues increasing heading (cross ≥ 0), −1 otherwise. */
-  private turnDirectionAt(seg: number): number {
-    if (seg + 2 > this.pointCount - 1) return 1
-    const ux = this.points[(seg + 1) * 2] - this.points[seg * 2]
-    const uz = this.points[(seg + 1) * 2 + 1] - this.points[seg * 2 + 1]
-    const vx = this.points[(seg + 2) * 2] - this.points[(seg + 1) * 2]
-    const vz = this.points[(seg + 2) * 2 + 1] - this.points[(seg + 1) * 2 + 1]
-    const cross = ux * vz - uz * vx
-    return cross >= 0 ? 1 : -1
-  }
-
-  /** Faded out: release GPU resources, detach from the scene graph, emit the outcome event. */
+  /** Faded out after finishing: release GPU resources, detach from the scene graph, emit event. */
   private resolve(): void {
-    const careened = this.state === CAR_STATE.Careened
     this.state = CAR_STATE.Resolved
     this.material.opacity = 0
     this.mesh.geometry.dispose()
     this.material.dispose()
     this.holder.removeFromParent()
     if (this.devLogEnabled) console.log(`${this.label} resolved`)
-    // M9 counter hooks: 'carCrashed' for careen-offs (M7 replaces the coast+fade placeholder with
-    // the debris explosion; the event split is already final).
-    emit(careened ? 'carCrashed' : 'carFinished')
+    // M9 counter hook: 'carFinished' for cars that reached the end of their road.
+    emit('carFinished')
   }
 
   /** DEV-only, rate-limited tuning log (vLimit / target / v per car). Dead code in production. */
@@ -512,12 +489,7 @@ export class CarController {
     if (this.logElapsedMs < DEV_LOG_INTERVAL_MS) return
     this.logElapsedMs = 0
     const limit = Number.isFinite(this.lastVLimit) ? this.lastVLimit.toFixed(1) : '∞'
-    const phase =
-      this.state === CAR_STATE.Finished
-        ? 'FINISHED'
-        : this.state === CAR_STATE.Careened
-          ? 'CAREENED'
-          : 'DRIVING'
+    const phase = this.state === CAR_STATE.Finished ? 'FINISHED' : 'DRIVING'
     console.log(
       `${this.label} ${phase} s=${this.s.toFixed(1)} v=${this.v.toFixed(1)} vLimit=${limit} target=${this.lastTarget.toFixed(1)}`,
     )

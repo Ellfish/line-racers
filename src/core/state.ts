@@ -9,6 +9,7 @@ import {
   type GroundPoint,
   type Stroke,
 } from '../path/stroke'
+import type { DebrisSystem } from '../physics/debris'
 import type { VoxelPool } from '../render/voxelRenderer'
 import type { LineGlow } from '../world/lineGlow'
 import { RoadBuilder } from '../world/roadBuilder'
@@ -39,11 +40,13 @@ const NOOP = (): void => {}
  *           and drives its own conditioned polyline (slot-car speed model, PLAN.md §5.5). M6: each
  *           fixed step sweeps every DRIVING car's prev → cur segment and crashes any pair whose
  *           segment-to-segment distance is below config.collisionDistanceUnits (§5.6). Each car
- *           finishes straight off its road end, or exits careen-style on a crash, fading over
- *           config.endFadeDurationMs. Input blocked.
- *   FADE  — runs once EVERY car is resolved (edge case #19: the round waits for the last car):
- *           glow ribbons + road bricks + cars fade out together over config.roadFadeDurationMs,
- *           then everything is cleared and the state returns to an empty DRAW (drawing works again).
+ *           finishes straight off its road end, or explodes into debris on a crash (M7, §5.7).
+ *           Input blocked.
+ *   FADE  — runs once EVERY car is resolved (edge case #19: the round waits for the last car),
+ *           and after any crash round also once the shared debris timeline has fully settled
+ *           (hold + fade + pool clear, M7). Glow ribbons + road bricks + cars fade out together
+ *           over config.roadFadeDurationMs, then everything is cleared and the state returns to
+ *           an empty DRAW (drawing works again).
  */
 type RoundPhase = 'DRAW' | 'SPAWN' | 'DRIVE' | 'FADE'
 
@@ -71,6 +74,7 @@ export class GameState {
   private readonly glow: LineGlow
   private readonly roads: RoadBuilder
   private readonly cars: CarSpawner
+  private readonly debris: DebrisSystem
   private readonly callbacks: GameStateCallbacks
   /** Valid completed (conditioned) strokes of the current round, in draw order (max maxLines). */
   private readonly strokes: Stroke[] = []
@@ -101,11 +105,15 @@ export class GameState {
     glow: LineGlow,
     pool: VoxelPool,
     cars: CarSpawner,
+    debris: DebrisSystem,
     callbacks: GameStateCallbacks = {},
   ) {
     this.glow = glow
     this.roads = new RoadBuilder(pool)
     this.cars = cars
+    this.debris = debris
+    // M7: debris consults the round's road map only at ground-contact moments (road rest plane).
+    this.debris.setRoads(this.roads)
     this.callbacks = callbacks
     const capacity = Math.max(1, config.maxLines)
     this.segPrevX = new Float64Array(capacity)
@@ -189,6 +197,7 @@ export class GameState {
     this.glow.update(stepSeconds)
     this.roads.update(stepSeconds)
     this.cars.update(stepSeconds)
+    this.debris.update(stepSeconds)
 
     const dtMs = stepSeconds * 1000
 
@@ -231,7 +240,7 @@ export class GameState {
       this.controllers.length = 0
       const spawned = this.cars.spawnedCars
       for (let i = 0; i < spawned.length; i++) {
-        this.controllers.push(new CarController(spawned[i], i))
+        this.controllers.push(new CarController(spawned[i], i, this.debris))
       }
       // Fall through: DRIVE advances the controllers on this same fixed step.
     }
@@ -256,10 +265,13 @@ export class GameState {
       }
       // M6: swept segment-to-segment pair check; colliding pairs exit careen-style (both cars).
       this.resolveCollisions(count)
-      // Edge case #19: the round waits for the last car to finish (or crash, from M7) and fade.
-      if (!allResolved) return
-      // Every car resolved: round-end fade — glow + road bricks fade out together over
-      // roadFadeDurationMs (finished cars already faded themselves off their road ends).
+      // Edge case #19: the round waits for the last car to finish (or crash). M7: if any crash
+      // happened this round, the debris timeline (hold from the last crash + fade + pool clear)
+      // must be fully settled before the round-end FADE begins. No crashes → settled is already
+      // true and the round flows exactly as before.
+      if (!allResolved || !this.debris.settled) return
+      // Every car resolved and debris settled: round-end fade — glow + road bricks fade out
+      // together over roadFadeDurationMs (finished cars already faded themselves off their ends).
       this.phase = 'FADE'
       this.glow.fadeAll(config.roadFadeDurationMs, NOOP)
       this.roads.startFade(config.roadFadeDurationMs)
@@ -347,10 +359,15 @@ export class GameState {
     }
 
     for (let p = 0; p < pairCount; p++) {
-      const ci = controllers[this.pairA[p]]
-      const cj = controllers[this.pairB[p]]
-      if (ci.isDriving) ci.crashFromCollision(this.pairSideA[p])
-      if (cj.isDriving) cj.crashFromCollision(this.pairSideB[p])
+      const a = this.pairA[p]
+      const b = this.pairB[p]
+      const ci = controllers[a]
+      const cj = controllers[b]
+      // M7: radial debris burst origin = contact midpoint between the two cars at the crash step.
+      const crashX = (this.segCurX[a] + this.segCurX[b]) * 0.5
+      const crashZ = (this.segCurZ[a] + this.segCurZ[b]) * 0.5
+      if (ci.isDriving) ci.crashFromCollision(this.pairSideA[p], crashX, crashZ)
+      if (cj.isDriving) cj.crashFromCollision(this.pairSideB[p], crashX, crashZ)
     }
   }
 
@@ -384,6 +401,7 @@ export class GameState {
 
   /** Clear the round and return to an empty DRAW state (no timer: waits for the first stroke). */
   private resetRound(): void {
+    this.debris.clear()
     this.roads.clear()
     this.cars.clear()
     this.strokes.length = 0

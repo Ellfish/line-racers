@@ -1,7 +1,8 @@
 /**
  * Every tunable in one place (PLAN.md §6). Tune the game by editing numbers here, never logic.
  * Milestones M0 ("Stage & shell"), M1 ("Voxel engine"), M2 ("Draw glowing lines"), M3 ("Roads"),
- * M4 ("Cars appear"), M5 ("Drive & the full solo loop") and M6 ("Collision detection").
+ * M4 ("Cars appear"), M5 ("Drive & the full solo loop"), M6 ("Collision detection") and
+ * M7 ("Crash & debris").
  */
 export const config = {
   /** Capacity of the dynamic instanced voxel pool (src/render/voxelRenderer.ts).
@@ -178,6 +179,28 @@ export const config = {
   /** Car-vs-car collision distance (centre-to-centre, world units): cars are 5 wide including
    *  tyres, so swept segments closer than this crash both cars (PLAN.md §5.6, M6). */
   collisionDistanceUnits: 4.5,
+
+  // --- Gameplay: crash & debris (M7, PLAN.md §5.7, §6) --------------------------------------
+
+  /** Tumble time (ms) before all live debris starts fading, counted from the LAST crash of a
+   *  pile-up (one shared hold timer; a new crash resets it). */
+  crashFadeDelayMs: 3000,
+  /** Debris fade duration (ms): shared material opacity from 1 → 0, then the pool clears. */
+  fadeOutDurationMs: 300,
+  /** Hard cap on live debris bricks across all crashes of the round (3 cars × 146 = 438 ≤ 512). */
+  debrisBrickBudget: 512,
+  /** Fraction of the car's velocity inherited by each of its bricks at the crash moment. */
+  debrisInheritFactor: 0.55,
+  /** Base radial burst speed (u/s) away from the crash point, ±30% random per brick. */
+  debrisRadialImpulse: 10,
+  /** Upward launch speed (u/s) given to every brick at the crash moment. */
+  debrisUpImpulse: 6,
+  /** Downward acceleration on debris bricks (u/s²) — gamey-heavy snappy tumble. */
+  debrisGravity: 60,
+  /** Fraction of vertical impact speed returned on each ground bounce (0..1). */
+  debrisRestitution: 0.35,
+  /** Maximum initial spin rate (rad/s) about each brick's random fixed spin axis. */
+  debrisSpinMaxRadPerSec: 12,
 
   /** Live paint-brush ribbon shader tunables (ART.md §5). Hue/rainbow is computed in-shader. */
   brushGlow: {

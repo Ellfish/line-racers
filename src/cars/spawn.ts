@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { config } from '../config'
 import type { Stroke } from '../path/stroke'
 import { buildCarMesh } from './build'
-import { parseCarModel } from './model'
+import { parseCarModel, type Brick } from './model'
 import { pickCarModel } from './registry'
 
 /**
@@ -56,6 +56,8 @@ export interface SpawnedCarHandle {
   readonly material: THREE.MeshLambertMaterial
   /** The conditioned stroke/road this car spawned on (the polyline it drives in M5). */
   readonly stroke: Stroke
+  /** Parsed model bricks (1:1 with the merged geometry) — debris spawn data for crashes (M7). */
+  readonly bricks: readonly Brick[]
 }
 
 interface SpawnedCar extends SpawnedCarHandle {
@@ -136,7 +138,8 @@ export class CarSpawner {
       }
 
       const model = pickCarModel(i)
-      const mesh = buildCarMesh(parseCarModel(model))
+      const bricks = parseCarModel(model)
+      const mesh = buildCarMesh(bricks)
       const material = mesh.material as THREE.MeshLambertMaterial
       const holder = new THREE.Group()
       holder.position.set(x0, CAR_REST_Y + config.carDropHeightUnits, z0)
@@ -147,7 +150,15 @@ export class CarSpawner {
       this.root.add(holder)
 
       const startMs = i * staggerMs
-      this.cars.push({ holder, mesh, material, stroke, startMs, phase: CAR_PHASE.Waiting })
+      this.cars.push({
+        holder,
+        mesh,
+        material,
+        stroke,
+        bricks,
+        startMs,
+        phase: CAR_PHASE.Waiting,
+      })
       const doneMs = startMs + config.carDropDurationMs + config.carRevDurationMs
       if (doneMs > this.lastCarDoneMs) this.lastCarDoneMs = doneMs
     }

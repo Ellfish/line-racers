@@ -392,7 +392,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   point; offset timing (near miss) → no crash; three cars through one point → all three; rear-ending on
   the same road → crash within `collisionDistanceUnits`.
 
-- [ ] **M7 — Crash & debris — the money shot** *(large)*
+- [x] **M7 — Crash & debris — the money shot** *(large)*
   Debris pool + impulses + tumble + 3s/0.3s fade; multi-car pile-ups; the bend careen trigger is
   ALREADY live from M5 (§5.5 formula, coast-off placeholder) — M7 swaps the placeholder consequence
   for the brick-explosion animation; `carCrashed`/`carFinished` events; reset completes after crashes.
