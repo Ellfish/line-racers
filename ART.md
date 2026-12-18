@@ -102,9 +102,10 @@ rainbow colours". No rainbow in the interior.
 - Additive blending, soft final ~10% width cutoff at the mesh boundary (the outline band never
   hard-clips), subtle travelling brightness pulse.
 - One mesh / one material for all strokes (1 draw call); **round caps** at both stroke ends —
-  the width follows a semicircular profile over `brushGlow.taperUnits` (the cap radius, default
-  half the brush width) of remaining arc, reaching 0 exactly at the tip; caps render solid
-  (no tip dimming).
+  TRUE half-discs of radius `brushGlow.taperUnits` (default half the brush width) extending PAST
+  each endpoint: the ribbon runs at full width right up to the end and the cap is real fan
+  geometry (the rim carries the outline, so the rainbow wraps the circular cap). No width
+  narrowing, no tip dimming.
 - Phase 2 shipped a simple version (white core + rainbow fill); Phase 3 v2 is the design above.
 
 ## 6. Vignette

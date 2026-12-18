@@ -284,10 +284,10 @@ export const config = {
   brushGlow: {
     /** Ribbon height above the ground surface (y = 0) — slightly above ground, no z-fighting. */
     heightUnits: 0.06,
-    /** Round-cap radius (arc length, world units) at each stroke end: the width follows a
-     *  semicircular profile over this arc, reaching 0 exactly at the tip — a brush stroke has
-     *  round caps, no needle (default half the brush width = a true semicircular end).
-     *  0 restores the hard rectangular ends. */
+    /** Round-cap radius (world units): a half-disc of this radius extends PAST each stroke end
+     *  (the ribbon runs at full width right up to the end — the cap is geometry, not a width
+     *  narrowing; default = half the brush width, a true semicircular end). 0 disables caps
+     *  (hard rectangular ends). */
     taperUnits: 2.75,
 
     // --- white brush body (the stroke's fill) -----------------------------------------------
