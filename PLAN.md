@@ -239,8 +239,10 @@ CAREEN RISK — per step while driving (§12.12):
 
 ### 5.6 Car–car collision detection
 
-- Only `DRIVING` cars participate. Per frame each car tracks a swept segment (`prevPos → pos`);
-  pairwise **segment-to-segment distance < `collisionDistanceUnits`** ⇒ simultaneous crash. (≤3 cars ⇒ ≤3 pairs.)
+- Only cars **in motion** participate — `DRIVING`, or `FINISHED` and still coasting past the road
+  end (§12.23); parked/spawning/careened/resolved cars never do (edge #18). Per frame each car tracks
+  a swept segment (`prevPos → pos`); pairwise **segment-to-segment distance < `collisionDistanceUnits`**
+  ⇒ simultaneous crash. (≤3 cars ⇒ ≤3 pairs.)
 - Segment sweep makes it time-aware: two cars crossing the same point at *different* times pass cleanly —
   a near miss. Only same-moment occupancy crashes.
 - Cap on complexity is inherent (max 3 cars), and debris ignores brick-vs-brick collisions (see 5.7),
@@ -452,9 +454,9 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 15 | Cars cross the same point at different times | No crash (time-aware swept detection) — that's the near-miss fun |
 | 16 | 3-car simultaneous pile-up | Pairwise detection, one shared debris budget, fade timer from the last crash |
 | 17 | Car overspeed into a tight bend | Same brick-crash animation as collisions (from M7) |
-| 18 | Crash during drop/rev | Impossible — only `DRIVING` cars participate in detection |
+| 18 | Crash during drop/rev | Impossible — only cars in motion (DRIVING, or FINISHED coasting — §12.23) participate in detection; parked/spawning/careened/resolved cars never do |
 | 19 | One car still driving after others resolved | Game waits for it, then resets |
-| 20 | Car passes road end while over another road | `FINISHED` ignores roads; straight + fade |
+| 20 | Car passes road end while over another road | `FINISHED` ignores roads; straight + fade — but still collides with cars and debris on the way (§12.23) |
 | 21 | Road voxels overlapping (crossing paths) | Grid-cell dedupe; per-road micro y-offset kills z-fighting |
 | 22 | Window resize / phone orientation flip mid-game | Ortho frustum refits; ground area constant; game continues |
 | 23 | High-DPR phone | DPR capped (`dprCap`) — fill-rate protection |
@@ -504,6 +506,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 19 | Centre dashes | **Off by default (user).** The dotted centreline is now optional — `centreDashEnabled: false`; the centre column stamps as plain asphalt parity. Toggleable at runtime in the dev settings menu (`centre dashes`). |
 | 20 | Car roster | **Three types + recolour (user).** The stock car's red blended with the track's curb red → recoloured racing blue (`racingBlue` #2e6fdf + `racingBlueDark` #1c4a9e) and renamed red-racer → stock-car. Two new types designed: `formula-one` (papaya #ff7d2e / #c6581a — open-wheel: flush flat front edge, spine to the front axle (§12.22), exposed 3-long wheels, double rear wing, yellow helmet, 110 bricks) and `rally-car` (leafGreen + `rallyGreenDark` #39762f — boxy hatch: mudflaps, W-Y-W door panels, three nose light lamps, tall glass cabin, white roof with scoop + whip antenna, 126 bricks). Registry deals the three per road from a per-round shuffle (§12.21); debris worst case 382 ≤ 512. |
 | 22 | F1 front end | **Horn removed (user, two passes).** Pass 1 flattened the wing (endplates removed); pass 2 pulled the front edge flush with the floor (no protruding tips) and shortened the spine to the front axle — the front now hugs the wheels with nothing sticking out. Length also standardized to the roster's 10 units (was 12). formula-one 123 → 121 → 115 → 110 bricks. |
+| 23 | Post-end collisions | **Cars in motion always collide (user).** FINISHED cars coasting past their road ends now participate in car-vs-car and car-vs-debris detection — meeting anything disintegrates them at that point, mid-fade, via the standard crash pipeline. No timing changes: the debris hold/fade and round waits are untouched. Careened cars stay excluded (§12.17 — they are already crash exits). Counter semantics: a car that crashes after its line never counted as "made it". |
 | 21 | Car deal order | **Randomised (user).** The three cars are dealt to the roads from a per-round Fisher–Yates shuffle at every round start (`shuffleCarOrder()` in the registry) — the blue car isn't always first, but a full three-road round still shows all three cars. No config keys; pure behaviour. |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.

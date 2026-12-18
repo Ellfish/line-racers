@@ -237,9 +237,16 @@ export class CarController {
     return this.s
   }
 
-  /** True while DRIVING — the only substate that participates in car-vs-car collision (M6). */
+  /** True while DRIVING — the substate that follows its road (M6). */
   get isDriving(): boolean {
     return this.state === CAR_STATE.Driving
+  }
+
+  /** True while the car is still in motion — DRIVING its road, or FINISHED and coasting past the
+   *  end (§12.23): both participate in car-vs-car and car-vs-debris collisions. Careened cars are
+   *  already crash exits (§12.17) and never participate. */
+  get isMoving(): boolean {
+    return this.state === CAR_STATE.Driving || this.state === CAR_STATE.Finished
   }
 
   /** World x of the car's centre (M6 swept-segment collision detection). */
@@ -456,21 +463,22 @@ export class CarController {
    * Car-vs-car collision exit (M6/M7, PLAN.md §5.6, §5.7, §12.17): explodes the car's bricks at
    * the contact midpoint `(crashX, crashZ)` passed by the state machine, carrying this car's own
    * momentum (its current segment tangent × speed). `_partnerSideSign` is retained from the M6
-   * collision pairing; the debris burst is symmetric per brick. No-op unless still DRIVING, so a
-   * car that already crashed/exited this step is never triggered twice (edge #16).
+   * collision pairing; the debris burst is symmetric per brick. No-op unless the car is still in
+   * motion (DRIVING, or FINISHED coasting past the end — §12.23), so a car that already
+   * crashed/exited this step is never triggered twice (edge #16).
    */
   crashFromCollision(_partnerSideSign: number, crashX: number, crashZ: number): void {
-    if (this.state !== CAR_STATE.Driving) return
+    if (!this.isMoving) return
     this.explodeNow('CRASHED (collision)', crashX, crashZ)
   }
 
   /**
    * Car-into-debris exit (§12.17): a DRIVING car that reached a live brick explodes at that
    * brick's position — the radial burst emanates from the struck brick, and the car's own bricks
-   * join the pile (cascading pile-ups). No-op unless still DRIVING.
+   * join the pile (cascading pile-ups). No-op unless the car is still in motion (§12.23).
    */
   crashIntoDebris(brickX: number, brickZ: number): void {
-    if (this.state !== CAR_STATE.Driving) return
+    if (!this.isMoving) return
     this.explodeNow('CRASHED (debris)', brickX, brickZ)
   }
 

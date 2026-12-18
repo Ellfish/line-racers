@@ -100,7 +100,8 @@ export class GameState {
   private readonly segPrevZ: Float64Array
   private readonly segCurX: Float64Array
   private readonly segCurZ: Float64Array
-  private readonly segDrivingBefore: Uint8Array
+  /** Was the car in motion (driving or coasting-finished) when the step began? (M6/§12.23.) */
+  private readonly segMovingBefore: Uint8Array
   private readonly segActive: Uint8Array
   private readonly pairA: Int32Array
   private readonly pairB: Int32Array
@@ -128,7 +129,7 @@ export class GameState {
     this.segPrevZ = new Float64Array(capacity)
     this.segCurX = new Float64Array(capacity)
     this.segCurZ = new Float64Array(capacity)
-    this.segDrivingBefore = new Uint8Array(capacity)
+    this.segMovingBefore = new Uint8Array(capacity)
     this.segActive = new Uint8Array(capacity)
     this.pairA = new Int32Array(capacity * capacity)
     this.pairB = new Int32Array(capacity * capacity)
@@ -260,14 +261,15 @@ export class GameState {
     if (this.phase === 'DRIVE') {
       const controllers = this.controllers
       const count = controllers.length
-      // M6: snapshot every controller's position BEFORE advancing; the post-step positions close
-      // each car's swept segment for this fixed step (PLAN.md §5.6). Only DRIVING cars can
-      // participate, so non-driving cars are flagged out before they move (edge #18).
+      // M6/§12.23: snapshot every controller's position BEFORE advancing; the post-step positions
+      // close each car's swept segment for this fixed step (PLAN.md §5.6). Cars still in MOTION
+      // (driving, or finished and coasting past the end, §12.23) can participate; anything else
+      // is flagged out before it moves (edge #18).
       for (let i = 0; i < count; i++) {
         const controller = controllers[i]
         this.segPrevX[i] = controller.positionX
         this.segPrevZ[i] = controller.positionZ
-        this.segDrivingBefore[i] = controller.isDriving ? 1 : 0
+        this.segMovingBefore[i] = controller.isMoving ? 1 : 0
       }
       let allResolved = true
       for (let i = 0; i < count; i++) {
@@ -277,7 +279,7 @@ export class GameState {
       }
       // M6: swept segment-to-segment pair check; colliding pairs explode (both cars).
       this.resolveCollisions(count)
-      // §12.17: a DRIVING car that reached live debris explodes too (cascading pile-ups).
+      // §12.17/§12.23: a car in motion that reached live debris explodes too (cascading pile-ups).
       this.resolveDebrisHits(count)
       // Edge case #19: the round waits for the last car to finish (or crash). M7: if any crash
       // happened this round, the debris timeline (hold from the last crash + fade + pool clear)
@@ -315,7 +317,7 @@ export class GameState {
     const controllers = this.controllers
     for (let i = 0; i < count; i++) {
       const controller = controllers[i]
-      if (this.segDrivingBefore[i] === 1 && controller.isDriving) {
+      if (this.segMovingBefore[i] === 1 && controller.isMoving) {
         this.segCurX[i] = controller.positionX
         this.segCurZ[i] = controller.positionZ
         this.segActive[i] = 1
@@ -380,13 +382,14 @@ export class GameState {
       // M7: radial debris burst origin = contact midpoint between the two cars at the crash step.
       const crashX = (this.segCurX[a] + this.segCurX[b]) * 0.5
       const crashZ = (this.segCurZ[a] + this.segCurZ[b]) * 0.5
-      if (ci.isDriving) ci.crashFromCollision(this.pairSideA[p], crashX, crashZ)
-      if (cj.isDriving) cj.crashFromCollision(this.pairSideB[p], crashX, crashZ)
+      if (ci.isMoving) ci.crashFromCollision(this.pairSideA[p], crashX, crashZ)
+      if (cj.isMoving) cj.crashFromCollision(this.pairSideB[p], crashX, crashZ)
     }
   }
 
   /**
-   * Car-into-debris detection (§12.17, edge #30): every DRIVING car is tested against live debris
+   * Car-into-debris detection (§12.17/§12.23, edge #30): every car IN MOTION (driving, or
+   * finished and coasting past the end) is tested against live debris
    * bricks — a car that comes within config.debrisCollisionDistanceUnits of a live brick whose
    * vertical span overlaps the car explodes at that brick (the radial burst emanates from it,
    * and the car's own bricks join the pile). Cars that already crashed this step are skipped;
@@ -397,7 +400,7 @@ export class GameState {
     const radiusSq = config.debrisCollisionDistanceUnits * config.debrisCollisionDistanceUnits
     for (let i = 0; i < count; i++) {
       const controller = this.controllers[i]
-      if (!controller.isDriving) continue
+      if (!controller.isMoving) continue
       const bottomY = controller.positionY
       const slot = this.debris.hitWithin(
         controller.positionX,
