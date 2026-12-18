@@ -260,13 +260,13 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | ● `roadFadeDurationMs` | `300` | roads fade at reset |
 | `carDropHeightUnits` | `40` | drop-in height |
 | `carRevDurationMs` | `500` | per car, staggered |
-| ● `accel` | `32 u/s²` | quick accel → 0 to max in ~0.9s |
-| ● `maxSpeed` | `28 u/s` | flat-out on straights |
-| ● `maxLateralAccel` | `45 u/s²` | sets cornering speed limit |
+| ● `accel` | `60 u/s²` | F1-style launch → 0 to max in ~1.1s (§12.11) |
+| ● `maxSpeed` | `64 u/s` | crosses the visible field in ~1.7s |
+| ● `maxLateralAccel` | `130 u/s²` | F1-style grip; gentle bends stay nearly flat-out |
 | ● `bendSlowFactor` | `0.92` | target fraction of the cornering limit |
 | ● `bendCrashFactor` | `1.18` | crash threshold (enabled in M7) |
-| ● `brakeAccel` | `24 u/s²` | decel when entering bends |
-| `cornerLookaheadUnits` | `8` | slow down *before* the corner |
+| ● `brakeAccel` | `120 u/s²` | carbon-slam decel before bends (~6g) |
+| `cornerLookaheadUnits` | `10` | brakes *before* the corner; full-speed tight turns still overshoot (M7 crash material) |
 | `collisionDistanceUnits` | `4.5` | centre-to-centre crash distance (car width 5) |
 | `roadWidthVoxels` | `7` | odd width fits centre dashes; cars are 5 wide (ART.md §1) |
 | `roadBuildAnimMaxMs` | `700` | line→road stagger cap |
@@ -441,6 +441,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 8 | Car character design | **Dropped.** No eyes or facial features — the McQueen-inspired archetype was cut after the first visual review; `red-racer` is now a toy-like NASCAR-style stock car, same red palette, slightly more bricks (128 → 146, ART.md §8). |
 | 9 | Road forgiveness | **Required for young players.** Jerky input must never create punishing roads: every stroke is conditioned (arc-length smoothing + minimum-turn-radius floor, §5.1) so tremor can't build crash-traps. Deliberately drawn sharp turns must survive conditioning so high-speed crashes remain possible. The game is being designed for a 5-year-old learning the mouse. |
 | 10 | Road edge smoothness | **Sub-voxel curbs.** Full-brick edges looked too jagged; each curb band now rasterizes at 0.5 sub-voxel resolution following the true edge line while interiors stay 1×1 (ART.md §1, PLAN.md §5.3). Config-revertible (`roadEdgeSubvoxelUnits`). |
+| 11 | Car pace | **F1-style.** Much faster after first playtest: maxSpeed 28 → 64 u/s, launch 60 u/s², carbon-slam brakes 120 u/s², grip 130 u/s², lookahead 10u, heading τ 60ms. Gentle bends stay nearly flat-out; deliberately tight turns demand real braking — full-speed entries overshoot (clamp in M5, crash in M7). |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
 

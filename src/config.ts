@@ -136,25 +136,27 @@ export const config = {
 
   // --- Gameplay: driving (M5, PLAN.md §4, §5.5, §5.8, §6) ------------------------------------
 
-  /** Foot-to-the-floor acceleration (u/s²): quick accel → 0 to maxSpeed in ~0.9s. */
-  accel: 32,
-  /** Flat-out speed on straights (u/s). */
-  maxSpeed: 28,
-  /** Lateral acceleration budget (u/s²): sets the cornering speed limit sqrt(maxLateralAccel · R). */
-  maxLateralAccel: 45,
+  /** Foot-to-the-floor acceleration (u/s²) — F1-style launch: 0 → maxSpeed in ~1.1s (§12.11). */
+  accel: 60,
+  /** Flat-out speed on straights (u/s) — crosses the visible field in ~1.7s. */
+  maxSpeed: 64,
+  /** Lateral acceleration budget (u/s²): sets the cornering speed limit sqrt(maxLateralAccel · R).
+   *  F1-style grip: gentle bends (R ≳ 15) stay nearly flat-out; tight turns demand real braking. */
+  maxLateralAccel: 130,
   /** Target fraction of the cornering limit: the car aims slightly under vLimit. */
   bendSlowFactor: 0.92,
   /** Overspeed factor over vLimit. M5 hard-clamps v to vLimit · bendCrashFactor (no crashes yet);
    *  M7 replaces the clamp with the bend-crash trigger (enabled in M7). */
   bendCrashFactor: 1.18,
-  /** Braking deceleration when entering bends (u/s²). */
-  brakeAccel: 24,
-  /** Curvature lookahead window ahead of the car (world units) — slows down BEFORE the corner. */
-  cornerLookaheadUnits: 8,
+  /** Braking deceleration when entering bends (u/s²) — carbon-slam (~6g in world scale). */
+  brakeAccel: 120,
+  /** Curvature lookahead window ahead of the car (world units) — brakes BEFORE the corner. A
+   *  full-speed approach to a genuinely tight turn still overshoots: clamped in M5, crash in M7. */
+  cornerLookaheadUnits: 10,
   /** FINISHED fade duration past the road end (ms): straight-line coast + fade out. */
   endFadeDurationMs: 300,
   /** Heading smoothing time constant (ms): the nose lags the tangent a touch through bends. */
-  carHeadingTauMs: 80,
+  carHeadingTauMs: 60,
 
   /** Live paint-brush ribbon shader tunables (ART.md §5). Hue/rainbow is computed in-shader. */
   brushGlow: {
