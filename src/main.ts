@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { config } from './config'
 import { LIGHT_COLORS, PALETTE } from './palette'
 import { CarSpawner } from './cars/spawn'
+import { BurnoutSmoke } from './cars/burnout'
 import { startLoop } from './core/loop'
 import { GameState } from './core/state'
 import { createKeyboardShortcuts } from './input/keyboard'
@@ -233,8 +234,12 @@ scene.add(carSpawner.root)
 const debris = new DebrisSystem()
 scene.add(debris.mesh)
 
+// Launch burnout smoke (§12.13): one small instanced pool shared by all cars of the round.
+const burnoutSmoke = new BurnoutSmoke()
+scene.add(burnoutSmoke.mesh)
+
 const dismissFirstRunHint = setupFirstRunHint()
-const gameState = new GameState(lineGlow, roadPool, carSpawner, debris, {
+const gameState = new GameState(lineGlow, roadPool, carSpawner, debris, burnoutSmoke, {
   onFirstStrokeMove: dismissFirstRunHint,
 })
 createPointerInput(canvas, camera, {

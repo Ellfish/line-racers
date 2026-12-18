@@ -1,5 +1,6 @@
 import { CarController } from '../cars/carController'
 import { crossSign, segmentDistanceSq } from '../cars/collision'
+import type { BurnoutSmoke } from '../cars/burnout'
 import type { CarSpawner } from '../cars/spawn'
 import { config } from '../config'
 import { conditionStroke } from '../path/condition'
@@ -77,6 +78,8 @@ export class GameState {
   private readonly roads: RoadBuilder
   private readonly cars: CarSpawner
   private readonly debris: DebrisSystem
+  /** Shared burnout smoke pool (§12.13): advanced/cleared alongside the other pools. */
+  private readonly burnoutSmoke: BurnoutSmoke
   private readonly callbacks: GameStateCallbacks
   /** Valid completed (conditioned) strokes of the current round, in draw order (max maxLines). */
   private readonly strokes: Stroke[] = []
@@ -108,12 +111,14 @@ export class GameState {
     pool: VoxelPool,
     cars: CarSpawner,
     debris: DebrisSystem,
+    burnoutSmoke: BurnoutSmoke,
     callbacks: GameStateCallbacks = {},
   ) {
     this.glow = glow
     this.roads = new RoadBuilder(pool)
     this.cars = cars
     this.debris = debris
+    this.burnoutSmoke = burnoutSmoke
     // M7: debris consults the round's road map only at ground-contact moments (road rest plane).
     this.debris.setRoads(this.roads)
     this.callbacks = callbacks
@@ -200,6 +205,8 @@ export class GameState {
     this.roads.update(stepSeconds)
     this.cars.update(stepSeconds)
     this.debris.update(stepSeconds)
+    // Launch burnout smoke (§12.13): puffs keep rising/fading even after their car resolved.
+    this.burnoutSmoke.update(stepSeconds)
 
     const dtMs = stepSeconds * 1000
 
@@ -242,7 +249,7 @@ export class GameState {
       this.controllers.length = 0
       const spawned = this.cars.spawnedCars
       for (let i = 0; i < spawned.length; i++) {
-        this.controllers.push(new CarController(spawned[i], i, this.debris, this.roads))
+        this.controllers.push(new CarController(spawned[i], i, this.debris, this.roads, this.burnoutSmoke))
       }
       // Fall through: DRIVE advances the controllers on this same fixed step.
     }
@@ -435,6 +442,7 @@ export class GameState {
     this.debris.clear()
     this.roads.clear()
     this.cars.clear()
+    this.burnoutSmoke.clear()
     this.strokes.length = 0
     this.active = null
     this.idleElapsedMs = 0

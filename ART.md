@@ -72,6 +72,7 @@ export interface CarModel {
 | `yellow` | `#f5c542` | badge centres |
 | `skyBlue` | `#3fa7e0` | future car types |
 | `leafGreen` | `#58b849` | future car types |
+| `smokeGrey` | `#8a8a90` | launch burnout smoke puffs (§10) |
 
 **Rules**
 - Flat colours only — vertex/instance colours, no textures, no per-brick gradients.
@@ -209,3 +210,9 @@ When a car launches from rest at the start of DRIVE, its rear wheels do a brief 
 - Config: `burnoutDurationMs` (~450), `rubberLengthUnits` (~6).
 
 Implementation rides on M7's transient-brick machinery (per-instance fades) — hence post-M7.
+
+**Landed (Phase 3 art pass):** `src/cars/burnout.ts` (shared smoke mesh + per-car scheduling),
+triggered by `CarController` construction (the launch), advanced from `update()`. Rubber rides
+the road VoxelPool via `RoadBuilder.addSurfaceDecal` + the new `sizeY` option on
+`VoxelPool.add`. Smoke = per-instance colour fading toward black with additive blending
+(per-puff opacity is not supported on InstancedMesh). All tunables under `config.burnout`.

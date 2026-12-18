@@ -56,8 +56,8 @@ export class VoxelPool {
   }
 
   /**
-   * Place a voxel centred at (x, y, z) in the given palette colour, with footprint `sizeX` × 1 ×
-   * `sizeZ` (default unit cube; height always 1). The instance matrix is translation × scale.
+   * Place a voxel centred at (x, y, z) in the given palette colour, with footprint `sizeX` ×
+   * `sizeZ` and height `sizeY` (default unit cube). The instance matrix is translation × scale.
    * Returns a handle for `remove`. Throws if the pool is full.
    */
   add(
@@ -67,6 +67,7 @@ export class VoxelPool {
     paletteId: PaletteId,
     sizeX = 1,
     sizeZ = 1,
+    sizeY = 1,
   ): number {
     const slot = this.freeSlots.pop()
     if (slot === undefined) {
@@ -74,8 +75,8 @@ export class VoxelPool {
     }
     this.alive[slot] = 1
     this.translation.makeTranslation(x, y, z)
-    if (sizeX !== 1 || sizeZ !== 1) {
-      this.scale.makeScale(sizeX, 1, sizeZ)
+    if (sizeX !== 1 || sizeZ !== 1 || sizeY !== 1) {
+      this.scale.makeScale(sizeX, sizeY, sizeZ)
       this.translation.multiply(this.scale)
     }
     this.mesh.setMatrixAt(slot, this.translation)

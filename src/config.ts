@@ -206,6 +206,53 @@ export const config = {
    *  tyres, so swept segments closer than this crash both cars (PLAN.md §5.6, M6). */
   collisionDistanceUnits: 4.5,
 
+  // --- Art: launch burnout (§12.13, ART.md §10) -----------------------------------------------
+
+  /** Launch burnout (§12.13): brief rear-wheel smoke + rubber laid on the road when a car
+   *  launches from rest (the DRIVE entry, all cars simultaneously). Launch-only — cars never
+   *  re-burnout mid-round. */
+  burnout: {
+    /** Smoke duration from launch (ms); 0 disables the smoke half. */
+    burnoutDurationMs: 450,
+    /** Road length (world units) over which rubber strips are laid progressively; 0 disables
+     *  the rubber half. Also capped by the road's own length. */
+    rubberLengthUnits: 6,
+    /** Wheel geometry shared by both halves (ART.md §8 red-racer): rear tyres at z2/z6 ⇒
+     *  wheel tracks ±2 from the car's centreline; the rear axle sits ~3 units behind the
+     *  anchor (smoke puff origin). */
+    wheelTrackLateralUnits: 2,
+    rearAxleLocalX: -3,
+    smoke: {
+      /** Puffs spawned per rear wheel across burnoutDurationMs. */
+      puffsPerWheel: 4,
+      /** Second wheel starts this much later (slight per-wheel stagger, ms). */
+      perWheelStaggerMs: 90,
+      /** Per-puff life (ms): rise + expand + fade. */
+      puffLifeMs: 420,
+      /** Upward puff speed (u/s). */
+      puffRiseSpeedUnitsPerSec: 2.4,
+      /** Random horizontal drift magnitude (u/s) per puff. */
+      puffDriftUnitsPerSec: 0.6,
+      /** Puff cube scale at birth, and at the end of its life. */
+      puffStartScale: 0.35,
+      puffEndScale: 1.5,
+      /** Spawn height above the road top (world units). */
+      puffSpawnHeightUnits: 0.35,
+    },
+    rubber: {
+      /** Arc spacing between successive strip stamps (world units). Strips overlap because
+       *  spacing < width, reading as one continuous strip along each wheel track. */
+      stripSpacingUnits: 0.5,
+      /** Strip footprint (square pad, world units). */
+      stripWidthUnits: 0.8,
+      /** Thin flat brick height (world units): with the gap below, strips span y 1.02 → 1.08
+       *  just above the road top (road top y = 1). */
+      stripHeightUnits: 0.06,
+      /** Gap between the strip's bottom face and the road top (z-fighting guard). */
+      stripBottomGapUnits: 0.02,
+    },
+  },
+
   // --- Gameplay: crash & debris (M7, PLAN.md §5.7, §6) --------------------------------------
 
   /** Tumble time (ms) before all live debris starts fading, counted from the LAST crash of a

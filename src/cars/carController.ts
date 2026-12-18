@@ -5,6 +5,7 @@ import { damp } from '../core/math'
 import type { Stroke } from '../path/stroke'
 import type { DebrisSystem } from '../physics/debris'
 import type { RoadBuilder } from '../world/roadBuilder'
+import { Burnout, type BurnoutSmoke } from './burnout'
 import type { Brick } from './model'
 import { CAR_REST_Y, type SpawnedCarHandle } from './spawn'
 
@@ -55,6 +56,12 @@ import { CAR_REST_Y, type SpawnedCarHandle } from './spawn'
  * car-into-debris are the explosive deaths; detection runs in the state machine
  * (src/core/state.ts) each fixed step (PLAN.md §5.6, §5.7).
  *
+ * Launch burnout (§12.13, ART.md §10): construction IS the launch-from-rest trigger (all cars
+ * enter DRIVE on the same fixed step). A per-car `Burnout` scheduler is armed here and advanced
+ * from update() until done — rear-wheel smoke puffs (shared BurnoutSmoke mesh) and progressive
+ * rubber strips in the road pool over the first rubberLengthUnits of travel. Never re-armed
+ * mid-round.
+ *
  * Fixed-step only: the state machine calls update() once per 60 Hz simulation step. update() does
  * not allocate — only preallocated arrays (cumulative lengths, per-sample turn radii) and scalars.
  * A DEV-only, rate-limited console log reports vLimit/target/v for tuning (none in production).
@@ -101,6 +108,8 @@ export class CarController {
   private readonly bricks: readonly Brick[]
   private readonly debris: DebrisSystem
   private readonly roads: RoadBuilder
+  /** Launch burnout (§12.13): non-null until its (bounded) timeline is over, then dropped. */
+  private burnout: Burnout | null
   private readonly points: Float32Array
   private readonly pointCount: number
   /** Cumulative arc length at each sample: cum[0] = 0, cum[pointCount − 1] = total length. */
@@ -149,7 +158,13 @@ export class CarController {
   private lastVLimit = Infinity
   private lastTarget = 0
 
-  constructor(car: SpawnedCarHandle, carIndex: number, debris: DebrisSystem, roads: RoadBuilder) {
+  constructor(
+    car: SpawnedCarHandle,
+    carIndex: number,
+    debris: DebrisSystem,
+    roads: RoadBuilder,
+    burnoutSmoke: BurnoutSmoke,
+  ) {
     this.holder = car.holder
     this.mesh = car.mesh
     this.material = car.material
@@ -179,6 +194,11 @@ export class CarController {
     for (let i = 1; i < n - 1; i++) {
       this.vertexRadius[i] = circumradiusAt(this.points, i)
     }
+
+    // Launch burnout (§12.13, ART.md §10): armed here because controller construction IS the
+    // launch-from-rest trigger (all cars enter DRIVE on the same fixed step). Both halves are
+    // config-disable-able; a fully disabled burnout reports inactive on the first step below.
+    this.burnout = new Burnout(burnoutSmoke, roads, this.points, this.cum, n)
 
     // Initial tangent = first sample segment (same heading the spawner parked the car at).
     let dx = 1
@@ -264,6 +284,22 @@ export class CarController {
     // Exploded this step (collision / debris hit): the debris system owns the consequence.
     // (Cast: TypeScript narrows `state` across the branches and can't see the crash methods' mutation.)
     if ((this.state as number) === CAR_STATE.Resolved) return
+
+    // Launch burnout (§12.13): advance smoke + rubber while it has scheduled work, then drop it.
+    if (this.burnout !== null) {
+      if (this.burnout.active) {
+        this.burnout.advance(
+          dtMs,
+          this.holder.position.x,
+          this.holder.position.z,
+          this.holder.position.y,
+          this.holder.rotation.y,
+          this.s,
+        )
+      } else {
+        this.burnout = null
+      }
+    }
 
     if (this.state === CAR_STATE.Finished || this.state === CAR_STATE.Careened) {
       this.fadeElapsedMs += dtMs

@@ -20,6 +20,7 @@ export const PALETTE = {
   yellow: '#f5c542',
   skyBlue: '#3fa7e0',
   leafGreen: '#58b849',
+  smokeGrey: '#8a8a90',
 } as const
 
 export type PaletteId = keyof typeof PALETTE

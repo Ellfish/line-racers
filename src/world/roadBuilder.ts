@@ -457,6 +457,24 @@ export class RoadBuilder {
     }
   }
 
+  /**
+   * Add a thin flat surface decal brick directly to the shared pool (launch burnout rubber,
+   * §12.13). It lives in the same instanced mesh as the roads, so it fades with the round-end
+   * road fade and clears with the round at reset. Existing handles are not tracked — decals
+   * are removed wholesale with the pool.
+   */
+  addSurfaceDecal(
+    x: number,
+    y: number,
+    z: number,
+    paletteId: PaletteId,
+    sizeX = 1,
+    sizeZ = 1,
+    sizeY = 1,
+  ): number {
+    return this.pool.add(x, y, z, paletteId, sizeX, sizeZ, sizeY)
+  }
+
   /** Add all bricks whose appear arc is at or behind `frontierArc` (in pre-stamped order). */
   private pave(road: Road, frontierArc: number): void {
     const count = road.cellCount
