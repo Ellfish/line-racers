@@ -229,8 +229,9 @@ export class CarController {
   }
 
   /** PLAN.md §5.5 speed model: lookahead curvature → vLimit → target → clamped accel/brake.
-   *  With config.brakeForCorners false (A/B experiment, §12.12) the whole bend-speed path is
-   *  bypassed: no vLimit, no braking toward it, no overspeed clamp — flat-out everywhere. */
+   *  With config.brakeForCorners false (§12.12) the bend-SPEED path is bypassed — no vLimit, no
+   *  braking toward it — pure flat-out. The careen formula stays active in BOTH modes: corners
+   *  taken too fast still fly off. */
   private updateSpeed(stepSeconds: number): void {
     const cornering = config.brakeForCorners
     const turnRadius = cornering ? this.minTurnRadiusInLookahead() : Infinity
@@ -364,7 +365,8 @@ export class CarController {
    *   P(careen this step) = 1 − e^(−careenSensitivityPerSec · (ratio − 1) · dt)
    */
   private careenCheck(stepSeconds: number): void {
-    if (!config.brakeForCorners) return
+    // Active in BOTH brake modes (§12.12): disabling braking makes careens MORE likely, never
+    // impossible — braking off simply means the car arrives at every bend at full speed.
     const radiusNow = Math.min(this.vertexRadius[this.seg], this.vertexRadius[this.seg + 1] ?? Infinity)
     if (!Number.isFinite(radiusNow)) {
       this.overspeedDist = 0
