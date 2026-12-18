@@ -188,3 +188,18 @@ mirrors `R` at (x7, y4, z2 & z6); hub glints `C` at (x6 & x11, y1, z2 & z6).
 1. Copy `red-racer.ts` → new `id` / `name`; redraw layers within the canvas, palette, and 160-brick cap.
 2. Register it in `cars/registry.ts`. Optionally override `physics`.
 3. Done — no engine changes (PLAN.md §5.4).
+
+## 10. Launch burnout — planned effect (post-M7 art pass, §12.13)
+
+When a car launches from rest at the start of DRIVE, its rear wheels do a brief burnout:
+
+- **Smoke**: a few small translucent grey puffs rising from behind the rear wheels, expanding and
+  fading over ~0.4s with a slight per-wheel stagger. Transient instances (add a `smokeGrey`
+  palette entry when this lands) — NOT permanent pool bricks.
+- **Rubber**: dark strips laid on the road surface for the first few units of travel — thin flat
+  bricks just above the road top (`black`), cleared with the round at reset. Needs a height option
+  on the VoxelPool's instance scale (currently footprint-only) or a small dedicated decal mesh.
+- Trigger: launch from rest ONLY (the DRIVE start); cars never re-burnout mid-round.
+- Config: `burnoutDurationMs` (~450), `rubberLengthUnits` (~6).
+
+Implementation rides on M7's transient-brick machinery (per-instance fades) — hence post-M7.

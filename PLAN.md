@@ -380,6 +380,8 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   Debris pool + impulses + tumble + 3s/0.3s fade; multi-car pile-ups; the bend careen trigger is
   ALREADY live from M5 (§5.5 formula, coast-off placeholder) — M7 swaps the placeholder consequence
   for the brick-explosion animation; `carCrashed`/`carFinished` events; reset completes after crashes.
+  M7's transient-brick machinery (smoke puffs, per-instance fades) also unlocks the launch burnout
+  (ART.md §10) as a follow-up art pass.
   **Run & test:** engineer crossings and pile-ups; bricks retain car momentum, bounce, tumble, fade on cue.
 
 - [ ] **M8 — Polish & performance pass** *(medium)*
@@ -455,6 +457,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 10 | Road edge smoothness | **Sub-voxel curbs.** Full-brick edges looked too jagged; each curb band now rasterizes at 0.5 sub-voxel resolution following the true edge line while interiors stay 1×1 (ART.md §1, PLAN.md §5.3). Config-revertible (`roadEdgeSubvoxelUnits`). |
 | 11 | Car pace | **F1-style.** Much faster after first playtest: maxSpeed 28 → 64 u/s, launch 60 u/s², carbon-slam brakes 120 u/s², grip 130 u/s², lookahead 10u, heading τ 60ms. Gentle bends stay nearly flat-out; deliberately tight turns demand real braking — full-speed entries overshoot (clamp in M5, crash in M7). |
 | 12 | Corner brakes & careen | **Weak brakes + careen formula.** After testing flat-out mode, brakes stay ON but at 10% power (12 u/s²) so corners are regularly overshot; the bend-crash logic is now probabilistic — ratio = v²/(grip·R) at the car's current position, a sustain gate (5u) that ignores conditioned tremor kinks (§12.9), then P(careen) per step scaling with (ratio − 1). Tighter × faster = more likely to fly off. M5 shows careens as coast-off-and-fade; M7 upgrades to the debris explosion. |
+| 13 | Launch burnout | **Planned (user note).** On launch from rest at the start of DRIVE: rear-wheel burnout — brief smoke puffs plus rubber strips on the road for a short section. Spec: ART.md §10; lands as a post-M7 art pass reusing M7's transient-brick machinery. |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
 
