@@ -132,7 +132,7 @@ All cars share the 16 (x, forward) × 8 (y, up) × 8 (z, width) canvas, the (8, 
 at high x, tail at low x). Rows are z 0→7 (top→bottom); each row is x 0→15 (left→right = rear→front).
 The registry deals the cars to roads from a **per-round shuffle** (§12.21) — every full
 three-road round shows all three, in a different lane order each time. No eyes or
-facial features anywhere (§12.8). Debris worst case: 146 + 123 + 126 = 395 ≤ 512 ✓.
+facial features anywhere (§12.8). Debris worst case: 146 + 121 + 126 = 393 ≤ 512 ✓.
 
 ### 8.1 `stock-car` (146 bricks) — NASCAR silhouette, recoloured
 
@@ -212,9 +212,9 @@ Feature map: splitter lip `r` at (x12, y0, z3–5); nose valance `r` at (x12, y1
 band `G` at (x4–7, y3–4); spoiler blade `r` at (x3, y4, z3–5); roof patch `W` at (x5–6, y5, z4);
 mirrors `R` at (x7, y4, z2 & z6); hub glints `C` at (x6 & x11, y1, z2 & z6).
 
-### 8.2 `formula-one` (123 bricks) — open-wheel racer
+### 8.2 `formula-one` (121 bricks) — open-wheel racer
 
-Papaya, long and thin (span x2–13): a wide front wing with endplates ahead of the exposed front
+Papaya, long and thin (span x2–13): a low, flat full-width front wing ahead of the exposed front
 wheels, a raised narrow nose spine, a full-width floor plank, an engine cover with roll hoop and a
 yellow driver's helmet in the open cockpit, sidepods, and a stacked double rear wing. Open wheels:
 3-long, 2-tall tyres at z2 & z6 with chrome hubs, clear of the narrow z3–5 body.
@@ -222,7 +222,7 @@ yellow driver's helmet in the open cockpit, sidepods, and a stacked double rear 
 Legend: `P` papaya · `p` papayaDark · `K` black · `C` chrome · `Y` yellow · `.` empty
 
 ```text
-y=0 — tyres, floor plank, front wing (P at x13 spans the width with endplates above)
+y=0 — tyres, floor plank, low flat front wing (P at x13 spans the full width)
 ................
 ................
 ...KKK....KKK.P.
@@ -232,14 +232,14 @@ y=0 — tyres, floor plank, front wing (P at x13 spans the width with endplates 
 ...KKK....KKK.P.
 ................
 
-y=1 — tyre hubs, wing endplates (p at x13), body + nose spine
+y=1 — tyre hubs, body + nose spine
 ................
 ................
-...KCK....KCK.p.
+...KCK....KCK...
 ....PPPPPPP.....
 ....PPPPPPPPPP..
 ....PPPPPPP.....
-...KCK....KCK.p.
+...KCK....KCK...
 ................
 
 y=2 — engine cover, open cockpit between the x7–8 walls, sidepods, high nose
@@ -273,7 +273,7 @@ y=4 — rear wing upper element (x2), roll hoop (C)
 ................
 ```
 
-**Acceptance:** parsing yields exactly **123 bricks**.
+**Acceptance:** parsing yields exactly **121 bricks**.
 
 ### 8.3 `rally-car` (126 bricks) — boxy rally hatch
 
@@ -352,7 +352,7 @@ y=5 — whip antenna (K at x4)
 `pickCarModel(roadIndex)` deals the cars to roads from a **per-round Fisher–Yates shuffle**
 (`shuffleCarOrder()`, called by the state machine at every round start, §12.21) — a full
 three-road round always shows all three cars, never in a fixed lane order. Every model asserts
-its brick count in the shared dev check (146 / 123 / 126).
+its brick count in the shared dev check (146 / 121 / 126).
 
 ## 9. Recipe: adding a future car type
 

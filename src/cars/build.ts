@@ -121,7 +121,7 @@ export function buildCarMesh(bricks: readonly Brick[]): THREE.Mesh {
 if (import.meta.env.DEV) {
   const expected: ReadonlyArray<readonly [CarModel, number]> = [
     [STOCK_CAR, 146],
-    [FORMULA_ONE, 123],
+    [FORMULA_ONE, 121],
     [RALLY_CAR, 126],
   ]
   for (const [model, count] of expected) {

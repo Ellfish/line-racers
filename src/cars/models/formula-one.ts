@@ -1,8 +1,8 @@
 import type { CarModel } from '../model'
 
 /**
- * Formula One — transcribed verbatim from ART.md §8.2 (123 bricks).
- * Papaya open-wheel racer: wide front wing with endplates, raised narrow nose spine, full-width
+ * Formula One — transcribed verbatim from ART.md §8.2 (121 bricks).
+ * Papaya open-wheel racer: low flat front wing, raised narrow nose spine, full-width
  * floor plank, sidepods, engine cover with roll hoop, yellow driver's helmet, double rear wing.
  * No face.
  * Legend: P papaya · p papayaDark · K black · C chrome · Y yellow · '.' empty
@@ -19,7 +19,7 @@ export const FORMULA_ONE: CarModel = {
     Y: 'yellow',
   },
   layers: [
-    // y=0 — tyres, floor plank, front wing (P at x13 spans the width with endplates above)
+    // y=0 — tyres, floor plank, low flat front wing (P at x13 spans the full width)
     [
       '................',
       '................',
@@ -30,15 +30,15 @@ export const FORMULA_ONE: CarModel = {
       '...KKK....KKK.P.',
       '................',
     ],
-    // y=1 — tyre hubs, wing endplates (p at x13), body + nose spine
+    // y=1 — tyre hubs, body + nose spine
     [
       '................',
       '................',
-      '...KCK....KCK.p.',
+      '...KCK....KCK...',
       '....PPPPPPP.....',
       '....PPPPPPPPPP..',
       '....PPPPPPP.....',
-      '...KCK....KCK.p.',
+      '...KCK....KCK...',
       '................',
     ],
     // y=2 — engine cover, open cockpit between the x7–8 walls, sidepods, high nose
