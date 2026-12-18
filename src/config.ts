@@ -96,6 +96,9 @@ export const config = {
   centreDashEnabled: false,
   /** Cap for the staggered line→road paving animation (ms); the whole road completes within it. */
   roadBuildAnimMaxMs: 700,
+  /** Paving frontier easing (M8): frontier = length × (1 − (1 − progress)^power) — starts brisk,
+   *  settles gently. 1 = the old linear sweep; 3 = cubic ease-out. */
+  roadBuildEasePower: 3,
   /** Arc-length sub-step for stamping road rows; no outer-curb gaps at the radius floor. */
   roadStampStepUnits: 0.4,
   /** Sub-voxel curb lattice (world units); 1.0 reverts to full-brick edges (ART.md §1). */
@@ -103,7 +106,7 @@ export const config = {
   /** Finish line (§12.18): length of the black/white checker band at each road's end (world
    *  units); 0 disables. The band spans the road's interior between the curbs; dashes stop
    *  where it begins, curbs continue alongside. */
-  finishLineLengthUnits: 2,
+  finishLineLengthUnits: 4,
   /** Path conditioning forgiveness: arc-length Gaussian smoothing window (world units). */
   strokeSmoothWindowUnits: 3,
   /** Path conditioning forgiveness: minimum turn radius floor (world units); tighter turns are
@@ -131,6 +134,14 @@ export const config = {
   carSquashCycles: 1.5,
   /** Landing bounce: sideways bulge per unit of vertical squash (squash-and-stretch, 0..1). */
   carSquashBulgeFactor: 0.35,
+  /** Baked voxel ambient occlusion on car geometry (ART.md §7, M8): at build time, any brick face
+   *  whose neighbour cell in the face's direction is occupied shades that face's vertex colours
+   *  by neighbourShade; a DOWNWARD-facing face with a brick below shades by belowShade instead.
+   *  Baked once into vertex colours — zero runtime cost, no post-processing. 1.0 = off (pre-M8). */
+  carAo: {
+    neighbourShade: 0.86,
+    belowShade: 0.8,
+  },
   /** REVVING duration per car (ms) — rapid small roll/rock wobble, then settled idle. */
   carRevDurationMs: 500,
   /** Rev wobble: peak roll about the car's forward axis (radians). */
@@ -221,12 +232,17 @@ export const config = {
   brushGlow: {
     /** Ribbon height above the ground surface (y = 0) — slightly above ground, no z-fighting. */
     heightUnits: 0.06,
+    /** Painted-cap taper (M8, ART.md §5 "full brush feel"): arc length over which each stroke end
+     *  tapers to a point, brightness easing with it. 0 restores the hard rectangular ends. */
+    taperUnits: 5,
+    /** Glow brightness multiplier at the very tip of a tapered cap (1.0 = no tip dimming). */
+    taperBrightness: 0.55,
     /** Fraction of the ribbon half-width where the white core is solid (0..1). */
     coreWidth: 0.34,
     /** Extra fraction of the half-width over which the core softens into the rainbow edge (0..1). */
     coreSoftness: 0.28,
     /** Edge falloff exponent across the ribbon: higher = glow tighter to the centre. */
-    glowFalloff: 1.3,
+    glowFalloff: 1.15,
     /** White-core brightness multiplier (ART.md §5 core colour is #ffffff, sourced from palette.ts). */
     coreIntensity: 1.0,
     /** Rainbow edge-glow brightness multiplier. */

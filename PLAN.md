@@ -413,7 +413,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   (ART.md §10) as a follow-up art pass.
   **Run & test:** engineer crossings and pile-ups; bricks retain car momentum, bounce, tumble, fade on cue.
 
-- [ ] **M8 — Polish & performance pass** *(medium)*
+- [x] **M8 — Polish & performance pass** *(medium)*
   Mobile input final pass; orientation/`visualViewport` edge cases; DPR cap audit; hidden-tab pause;
   draw-call/triangle audit; smoke test Chrome/Firefox/Safari desktop + iPhone/Android via LAN;
   final config sweep with everything tunable double-checked.

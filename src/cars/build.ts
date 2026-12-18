@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { config } from '../config'
 import { PALETTE, type PaletteId } from '../palette'
 import { CAR_ANCHOR, parseCarModel, type Brick } from './model'
 import { RED_RACER } from './models/red-racer'
@@ -32,6 +33,11 @@ const BRICK_COLORS = Object.fromEntries(
  * Brick (x, y, z) spans [x, x+1) × [y, y+1) × [z, z+1) in canvas space; subtracting the anchor
  * (8, 0, 4.5) puts brick centres at (x + 0.5 − 8, y + 0.5, z + 0.5 − 4.5), so the bottom face sits
  * at y = 0 and the footprint is centred on the origin with the nose (+x) facing forward.
+ *
+ * Baked voxel AO (ART.md §7, M8): an occupancy set of brick cells is built once here; each face
+ * whose neighbour cell in the face's direction is occupied has its four vertex colours darkened
+ * × config.carAo.neighbourShade (downward faces × config.carAo.belowShade). This is a build-time
+ * vertex-colour bake — no post-processing, no extra draw calls, zero runtime cost.
  */
 export function buildCarGeometry(bricks: readonly Brick[]): THREE.BufferGeometry {
   const brickCount = bricks.length
@@ -44,6 +50,12 @@ export function buildCarGeometry(bricks: readonly Brick[]): THREE.BufferGeometry
       ? new Uint32Array(brickCount * INDICES_PER_BRICK)
       : new Uint16Array(brickCount * INDICES_PER_BRICK)
 
+  // Baked voxel AO (ART.md §7): occupancy of every brick cell, keyed "x,y,z".
+  const occupied = new Set<string>()
+  for (const brick of bricks) occupied.add(`${brick.x},${brick.y},${brick.z}`)
+  const neighbourShade = config.carAo.neighbourShade
+  const belowShade = config.carAo.belowShade
+
   let vertex = 0
   let index = 0
   for (const brick of bricks) {
@@ -55,6 +67,15 @@ export function buildCarGeometry(bricks: readonly Brick[]): THREE.BufferGeometry
       const nx = face.normal[0]
       const ny = face.normal[1]
       const nz = face.normal[2]
+      // AO shade for this face: darkened only when the neighbouring cell is occupied by a brick.
+      const shade = occupied.has(`${brick.x + nx},${brick.y + ny},${brick.z + nz}`)
+        ? ny < 0
+          ? belowShade
+          : neighbourShade
+        : 1
+      const r = color.r * shade
+      const g = color.g * shade
+      const b = color.b * shade
       const base = vertex
       for (const corner of face.corners) {
         const p = vertex * 3
@@ -64,9 +85,9 @@ export function buildCarGeometry(bricks: readonly Brick[]): THREE.BufferGeometry
         normals[p] = nx
         normals[p + 1] = ny
         normals[p + 2] = nz
-        colors[p] = color.r
-        colors[p + 1] = color.g
-        colors[p + 2] = color.b
+        colors[p] = r
+        colors[p + 1] = g
+        colors[p + 2] = b
         vertex += 1
       }
       indices[index++] = base

@@ -32,7 +32,8 @@ import type { VoxelPool } from '../render/voxelRenderer'
  *   - interior columns and dash gaps                    → asphaltA / asphaltB by (cx + cz) parity
  *
  * Paving: bricks are added to the VoxelPool in first-stamped (arc) order as the build frontier
- * sweeps from the start point to the end, completing within config.roadBuildAnimMaxMs. Handles are
+ * sweeps from the start point to the end, completing within config.roadBuildAnimMaxMs (the
+ * frontier is eased by config.roadBuildEasePower — M8, brisk start / gentle settle). Handles are
  * kept per road for fade/clear. The paving loop allocates nothing.
  */
 
@@ -408,7 +409,10 @@ export class RoadBuilder {
         this.buildingCount -= 1
       } else {
         const progress = Math.min(1, road.elapsedMs / config.roadBuildAnimMaxMs)
-        this.pave(road, road.lengthUnits * progress)
+        // M8: eased frontier — 1 − (1 − p)^roadBuildEasePower starts brisk and settles gently
+        // (power 1 = the old linear sweep). Same completion time, less mechanical feel.
+        const eased = 1 - Math.pow(1 - progress, config.roadBuildEasePower)
+        this.pave(road, road.lengthUnits * eased)
       }
     }
 

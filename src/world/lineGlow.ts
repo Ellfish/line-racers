@@ -15,6 +15,11 @@ import { LIGHT_COLORS } from '../palette'
  * time drift (HSL from config, computed in-shader, not a palette entry) — soft falloff across the
  * ribbon width, subtle pulse, additive blending.
  *
+ * Painted caps (ART.md §5 Phase 3, M8): the stroke width tapers to a point over
+ * config.brushGlow.taperUnits of arc length at BOTH ends (smoothstep — a rounded painted tip
+ * rather than an extruded hard rectangle), and the glow brightness eases toward
+ * config.brushGlow.taperBrightness at the very tip via a per-vertex aTaper attribute.
+ *
  * Slot lifecycle: beginStroke() → syncStroke() while drawing → commitStroke() (persists) or
  * discardStroke() (fast fade). fadeAll() fades every ribbon (end-of-round placeholder) and calls
  * back once all have finished fading. update(stepSeconds) advances the shader clock and fades.
@@ -24,14 +29,17 @@ const VERTEX_SHADER = /* glsl */ `
   attribute float aArc;
   attribute float aSide;
   attribute float aOpacity;
+  attribute float aTaper;
   varying float vArc;
   varying float vSide;
   varying float vOpacity;
+  varying float vTaper;
 
   void main() {
     vArc = aArc;
     vSide = aSide;
     vOpacity = aOpacity;
+    vTaper = aTaper;
     gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
   }
 `
@@ -51,10 +59,12 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform float uGlowFalloff;
   uniform float uCoreIntensity;
   uniform float uGlowIntensity;
+  uniform float uTaperBrightness;
 
   varying float vArc;
   varying float vSide;
   varying float vOpacity;
+  varying float vTaper;
 
   // HSL (h in [0,1), s/l in [0,1]) -> RGB.
   vec3 hslToRgb(float h, float s, float l) {
@@ -80,7 +90,10 @@ const FRAGMENT_SHADER = /* glsl */ `
     // Subtle pulse travelling along the line.
     float pulse = 1.0 + uPulseAmplitude * sin(uTime * uPulseSpeed - vArc * uPulseArcFrequency);
 
-    gl_FragColor = vec4(color * falloff * pulse * vOpacity, 1.0);
+    // Painted cap: glow eases toward uTaperBrightness at the tapered tips (vTaper 0 → tip).
+    float brightness = mix(uTaperBrightness, 1.0, clamp(vTaper, 0.0, 1.0));
+
+    gl_FragColor = vec4(color * falloff * pulse * brightness * vOpacity, 1.0);
   }
 `
 
@@ -114,11 +127,17 @@ export class LineGlow {
   private readonly positions: Float32Array
   private readonly arcs: Float32Array
   private readonly opacities: Float32Array
+  private readonly tapers: Float32Array
   private readonly indices: Uint16Array | Uint32Array
   private readonly positionAttr: THREE.BufferAttribute
   private readonly arcAttr: THREE.BufferAttribute
   private readonly opacityAttr: THREE.BufferAttribute
+  private readonly taperAttr: THREE.BufferAttribute
   private readonly indexAttr: THREE.BufferAttribute
+  /** Per-sample scratch for syncStroke (preallocated — zero per-event allocation). */
+  private readonly scratchArcs: Float32Array
+  private readonly scratchNx: Float32Array
+  private readonly scratchNz: Float32Array
 
   private elapsedSeconds = 0
   private fadeAllPending = false
@@ -138,6 +157,10 @@ export class LineGlow {
     this.arcs = new Float32Array(totalVerts)
     const sides = new Float32Array(totalVerts)
     this.opacities = new Float32Array(totalVerts)
+    this.tapers = new Float32Array(totalVerts)
+    this.scratchArcs = new Float32Array(this.maxSamples)
+    this.scratchNx = new Float32Array(this.maxSamples)
+    this.scratchNz = new Float32Array(this.maxSamples)
     this.indices =
       totalVerts > 65535 ? new Uint32Array(totalIndices) : new Uint16Array(totalIndices)
 
@@ -157,6 +180,7 @@ export class LineGlow {
     this.opacityAttr = new THREE.BufferAttribute(this.opacities, 1).setUsage(
       THREE.DynamicDrawUsage,
     )
+    this.taperAttr = new THREE.BufferAttribute(this.tapers, 1).setUsage(THREE.DynamicDrawUsage)
     this.indexAttr = new THREE.BufferAttribute(this.indices, 1).setUsage(THREE.DynamicDrawUsage)
 
     this.geometry = new THREE.BufferGeometry()
@@ -164,6 +188,7 @@ export class LineGlow {
     this.geometry.setAttribute('aArc', this.arcAttr)
     this.geometry.setAttribute('aSide', new THREE.BufferAttribute(sides, 1))
     this.geometry.setAttribute('aOpacity', this.opacityAttr)
+    this.geometry.setAttribute('aTaper', this.taperAttr)
     this.geometry.setIndex(this.indexAttr)
 
     this.material = new THREE.ShaderMaterial({
@@ -185,6 +210,7 @@ export class LineGlow {
         uGlowFalloff: { value: config.brushGlow.glowFalloff },
         uCoreIntensity: { value: config.brushGlow.coreIntensity },
         uGlowIntensity: { value: config.brushGlow.glowIntensity },
+        uTaperBrightness: { value: config.brushGlow.taperBrightness },
       },
       transparent: true,
       blending: THREE.AdditiveBlending,
@@ -260,7 +286,7 @@ export class LineGlow {
     const vertexBase = handle * this.vertsPerSlot
     const height = config.brushGlow.heightUnits
 
-    // Rewrite this slot's vertices from scratch: positions, arc length and opacity (max ~1000 points).
+    // Pass 1: arc length and unit normal per sample (preallocated scratch — no allocations).
     let arc = 0
     let prevX = 0
     let prevZ = 0
@@ -284,12 +310,31 @@ export class LineGlow {
         tx = 1
         tz = 0
       }
-      const offsetX = -tz * this.halfWidth
-      const offsetZ = tx * this.halfWidth
+      this.scratchNx[i] = -tz
+      this.scratchNz[i] = tx
 
       if (i > 0) arc += Math.hypot(x - prevX, z - prevZ)
       prevX = x
       prevZ = z
+      this.scratchArcs[i] = arc
+    }
+    const totalArc = arc
+
+    // Pass 2: vertices with tapered painted caps (ART.md §5): the width eases to a point over
+    // brushGlow.taperUnits of arc at each end (smoothstep — rounded painted tip), and the shader
+    // eases the glow brightness toward taperBrightness via the aTaper attribute.
+    const taperUnits = config.brushGlow.taperUnits
+    for (let i = 0; i < count; i++) {
+      const pi = i * 2
+      const x = points[pi]
+      const z = points[pi + 1]
+      const arcHere = this.scratchArcs[i]
+      const distToEnd = Math.min(arcHere, totalArc - arcHere)
+      let taper = taperUnits > 0 && totalArc > 0 ? Math.min(1, distToEnd / taperUnits) : 1
+      taper = taper * taper * (3 - 2 * taper) // smoothstep: soft, rounded painted cap
+      const halfWidth = this.halfWidth * taper
+      const offsetX = this.scratchNx[i] * halfWidth
+      const offsetZ = this.scratchNz[i] * halfWidth
 
       const v0 = vertexBase + i * 2
       const p0 = v0 * 3
@@ -301,14 +346,17 @@ export class LineGlow {
       this.positions[p1 + 1] = height
       this.positions[p1 + 2] = z + offsetZ
 
-      this.arcs[v0] = arc
-      this.arcs[v0 + 1] = arc
+      this.arcs[v0] = arcHere
+      this.arcs[v0 + 1] = arcHere
+      this.tapers[v0] = taper
+      this.tapers[v0 + 1] = taper
       this.opacities[v0] = slot.opacity
       this.opacities[v0 + 1] = slot.opacity
     }
 
     this.positionAttr.needsUpdate = true
     this.arcAttr.needsUpdate = true
+    this.taperAttr.needsUpdate = true
     this.opacityAttr.needsUpdate = true
 
     // Indices: only the changed tail of this slot's segment range is touched.
