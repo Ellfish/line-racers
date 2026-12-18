@@ -147,7 +147,7 @@ export const config = {
   bendSlowFactor: 0.92,
   /** Braking deceleration when entering bends (u/s²) — deliberately weak (10% of the F1 pass,
    *  §12.12): overshooting corners is common; the careen formula decides the consequence. */
-  brakeAccel: 20,
+  brakeAccel: 12,
   /** Curvature lookahead window ahead of the car (world units) — brakes BEFORE the corner. With
    *  weak brakes this is a gentle nudge; overspeed is punished by the careen formula instead. */
   cornerLookaheadUnits: 10,
