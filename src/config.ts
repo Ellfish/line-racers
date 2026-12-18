@@ -91,6 +91,9 @@ export const config = {
   curbPatternUnits: 4,
   /** Centre dash pattern along arc length (world units): dashWhite for `on`, asphalt for `off`. */
   dashPatternUnits: { on: 3, off: 3 },
+  /** Centre dashes are OFF by default (§12.19) — the centre column is plain asphalt unless
+   *  this is true. Runtime-toggleable in the dev settings menu. */
+  centreDashEnabled: false,
   /** Cap for the staggered line→road paving animation (ms); the whole road completes within it. */
   roadBuildAnimMaxMs: 700,
   /** Arc-length sub-step for stamping road rows; no outer-curb gaps at the radius floor. */
@@ -99,7 +102,7 @@ export const config = {
   roadEdgeSubvoxelUnits: 0.5,
   /** Finish line (§12.18): length of the black/white checker band at each road's end (world
    *  units); 0 disables. The band spans the full road width, replacing curbs and dashes. */
-  finishLineLengthUnits: 2,
+  finishLineLengthUnits: 4,
   /** Path conditioning forgiveness: arc-length Gaussian smoothing window (world units). */
   strokeSmoothWindowUnits: 3,
   /** Path conditioning forgiveness: minimum turn radius floor (world units); tighter turns are

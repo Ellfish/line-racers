@@ -235,7 +235,9 @@ export class RoadBuilder {
       const curbColor: PaletteId = (curbBlock & 1) === 0 ? 'curbRed' : 'curbWhite'
       const dashOn = config.dashPatternUnits.on
       const dashPeriod = dashOn + config.dashPatternUnits.off
-      const isDash = dashPeriod > 0 && arc % dashPeriod < dashOn
+      // Centre dashes are optional (§12.19): centreDashEnabled false (default) leaves the centre
+      // column as plain asphalt parity.
+      const isDash = config.centreDashEnabled && dashPeriod > 0 && arc % dashPeriod < dashOn
 
       for (let offset = interiorLeft; offset <= interiorRight; offset++) {
         const cx = Math.floor(x + nx * offset)

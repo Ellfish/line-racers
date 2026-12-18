@@ -1,10 +1,14 @@
 import { config } from '../config'
 import { PALETTE } from '../palette'
 
-/** Flags exposed in the developer settings menu — simple booleans only (PLAN.md §12.15). */
-const TOGGLES: ReadonlyArray<{ key: 'careenEnabled' | 'brakeForCorners'; label: string }> = [
+/** Flags exposed in the developer settings menu — simple booleans only (PLAN.md §12.15/§12.19). */
+const TOGGLES: ReadonlyArray<{
+  key: 'careenEnabled' | 'brakeForCorners' | 'centreDashEnabled'
+  label: string
+}> = [
   { key: 'careenEnabled', label: 'careen (fly off corners)' },
   { key: 'brakeForCorners', label: 'corner braking' },
+  { key: 'centreDashEnabled', label: 'centre dashes' },
 ]
 
 export interface DevMenu {

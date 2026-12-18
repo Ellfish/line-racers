@@ -8,8 +8,9 @@ visual question isn't answered here or in PLAN.md, stop and ask — don't improv
 - 1 voxel = 1 world unit. Every brick is a 1×1×1 box; everything is built from bricks.
 - Ground plane at y = 0 (visual surface). **Road bricks occupy y 0→1** (top surface = 1).
 - **Cars sit on roads:** car brick world y = 1 + authored y.
-- Roads are **7 cells wide**: `curb | asphalt | asphalt | dash | asphalt | asphalt | curb`
-  (centre dash on the path centreline, curbs on the outer columns).
+- Roads are **7 cells wide**: `curb | asphalt | asphalt | centre | asphalt | asphalt | curb`
+  (the centre column is an OPTIONAL dashed line — `centreDashEnabled`, off by default §12.19 —
+  otherwise plain asphalt; curbs on the outer columns).
 - **Road edges are sub-voxel:** each outer curb band is rasterized on a `roadEdgeSubvoxelUnits`
   (0.5) sub-lattice — 0.5 × 0.5 × 1 bricks following the true ±3.5 edge line — while the road
   interior keeps full 1 × 1 bricks. Mixed voxel resolutions give the "detailed voxel" look
