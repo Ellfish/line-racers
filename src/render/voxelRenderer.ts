@@ -18,6 +18,7 @@ export class VoxelPool {
   private readonly alive: Uint8Array
   private readonly colors: Record<PaletteId, THREE.Color>
   private readonly translation = new THREE.Matrix4()
+  private readonly scale = new THREE.Matrix4()
   private readonly hidden = new THREE.Matrix4().makeScale(0, 0, 0)
   private countValue = 0
 
@@ -55,16 +56,28 @@ export class VoxelPool {
   }
 
   /**
-   * Place a unit-cube voxel centred at (x, y, z) in the given palette colour.
+   * Place a voxel centred at (x, y, z) in the given palette colour, with footprint `sizeX` × 1 ×
+   * `sizeZ` (default unit cube; height always 1). The instance matrix is translation × scale.
    * Returns a handle for `remove`. Throws if the pool is full.
    */
-  add(x: number, y: number, z: number, paletteId: PaletteId): number {
+  add(
+    x: number,
+    y: number,
+    z: number,
+    paletteId: PaletteId,
+    sizeX = 1,
+    sizeZ = 1,
+  ): number {
     const slot = this.freeSlots.pop()
     if (slot === undefined) {
       throw new Error(`VoxelPool: capacity ${this.capacity} exceeded`)
     }
     this.alive[slot] = 1
     this.translation.makeTranslation(x, y, z)
+    if (sizeX !== 1 || sizeZ !== 1) {
+      this.scale.makeScale(sizeX, 1, sizeZ)
+      this.translation.multiply(this.scale)
+    }
     this.mesh.setMatrixAt(slot, this.translation)
     this.mesh.setColorAt(slot, this.colors[paletteId])
     this.mesh.instanceMatrix.needsUpdate = true

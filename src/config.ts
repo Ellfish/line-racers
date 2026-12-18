@@ -5,8 +5,8 @@
  */
 export const config = {
   /** Capacity of the dynamic instanced voxel pool (src/render/voxelRenderer.ts).
-   *  Worst case is three 1000-unit roads ≈ 21,000 unique cells, plus headroom. */
-  voxelPoolCapacity: 32000,
+   *  Worst case is ~13 bricks/unit-length × 3 × 1000u ≈ 39k unique bricks, plus headroom. */
+  voxelPoolCapacity: 48000,
 
   camera: {
     /** Fixed tilt down from horizontal, in degrees. Never changes at runtime. */
@@ -94,6 +94,8 @@ export const config = {
   roadBuildAnimMaxMs: 700,
   /** Arc-length sub-step for stamping road rows; no outer-curb gaps at the radius floor. */
   roadStampStepUnits: 0.4,
+  /** Sub-voxel curb lattice (world units); 1.0 reverts to full-brick edges (ART.md §1). */
+  roadEdgeSubvoxelUnits: 0.5,
   /** Path conditioning forgiveness: arc-length Gaussian smoothing window (world units). */
   strokeSmoothWindowUnits: 3,
   /** Path conditioning forgiveness: minimum turn radius floor (world units); tighter turns are
