@@ -153,13 +153,20 @@ export const config = {
   cornerLookaheadUnits: 10,
   /** Careen formula (§12.12): risk rate per second of overspeed ratio above 1.0. Higher = cars
    *  fly off tight/fast corners more readily. */
-  careenSensitivityPerSec: 1.5,
+  careenSensitivityPerSec: 1.1,
   /** Careen formula (§12.12): sustained overspeed distance (world units) before risk accrues.
    *  Protects single conditioned tremor kinks (§12.9); genuine drawn corners sustain longer. */
   careenMinSustainUnits: 5,
   /** Master switch for the careen formula (§12.15): false = cars never fly off bends — a
    *  crash-free mode (e.g. a gentle introduction for young players). */
   careenEnabled: true,
+  /** Max nose-slip while driving (rad): the damped heading may lag the path tangent, but never
+   *  more than this (~30°) — at extreme cornering rates the raw lag would exceed 90° (§12.16). */
+  carMaxSlipRad: 0.52,
+  /** Careen spin-out (§12.16): asymptotic total spin past the momentum direction (rad, ~120°). */
+  careenMaxSpinRad: 2.1,
+  /** Careen spin-out (§12.16): exponential ease time constant (ms) — rapid start, eases off. */
+  careenSpinTauMs: 250,
   /** FINISHED fade duration past the road end (ms): straight-line coast + fade out. */
   endFadeDurationMs: 300,
   /** Heading smoothing time constant (ms): the nose lags the tangent a touch through bends. */

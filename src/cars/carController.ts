@@ -29,7 +29,8 @@ import { CAR_REST_Y, type SpawnedCarHandle } from './spawn'
  *     exceeds careenMinSustainUnits — single conditioned tremor kinks (§12.9) never sustain long
  *     enough to qualify, genuinely drawn corners do. Then per step:
  *       P(careen) = 1 − e^(−careenSensitivityPerSec · (ratio − 1) · dt)
- *     M5 consequence: CAREENED — coast off along the current heading and fade out (placeholder).
+ *     M5 consequence: CAREENED — slide off along the momentum tangent while spinning out into
+ *     the corner's turn direction (asymptotic ≤ careenMaxSpinRad, §12.16), fading as it goes.
  *     M7 replaces the coast-and-fade with the brick-explosion crash animation.
  *   - Heading: the tangent at s is the damping target (unwrapped angle so it never jumps at ±π);
  *     the visible heading follows it through core/math.ts damp() with config.carHeadingTauMs, so
@@ -121,6 +122,12 @@ export class CarController {
   private coastZ = 0
   /** Sustained overspeed distance (world units) feeding the careen formula (§12.12). */
   private overspeedDist = 0
+  /** Careen spin-out (§12.16): unwrapped tangent angle at the moment of flying off (momentum). */
+  private careenBaseTangent = 0
+  /** Careen spin-out (§12.16): spin direction — +1 continues the corner's turn direction. */
+  private careenSpinDir = 1
+  /** Careen spin-out (§12.16): ms since flying off, driving the asymptotic spin. */
+  private careenSpinElapsedMs = 0
   private fadeElapsedMs = 0
 
   // Dev-only tuning log state (rate-limited; never touched in production builds).
@@ -212,6 +219,7 @@ export class CarController {
     } else {
       // FINISHED / CAREENED: keep coasting straight along the captured direction at final speed.
       this.s += this.v * stepSeconds
+      if (this.state === CAR_STATE.Careened) this.updateCareenSpin(stepSeconds)
       this.updateFinishedPose(stepSeconds)
     }
 
@@ -296,6 +304,14 @@ export class CarController {
     const dz = bz - az
     if (dx * dx + dz * dz > 1e-18) this.setTangentTarget(Math.atan2(dz, dx))
     this.applyHeading(stepSeconds)
+
+    // Slip clamp (§12.16): the damped nose may trail the tangent, but never absurdly — through a
+    // max-speed hairpin the raw lag approaches 90°+; a real chassis tracks its momentum.
+    const slip = this.headingAngle - this.tangentAngle
+    if (slip > config.carMaxSlipRad) this.headingAngle = this.tangentAngle + config.carMaxSlipRad
+    else if (slip < -config.carMaxSlipRad) {
+      this.headingAngle = this.tangentAngle - config.carMaxSlipRad
+    }
   }
 
   /** FINISHED / CAREENED pose: straight along the captured direction from the coast anchor. */
@@ -387,16 +403,22 @@ export class CarController {
   }
 
   /**
-   * Flew off the road (careen formula, §12.12): leave the polyline and coast off along the car's
-   * current damped heading — physically toward the outside of the corner it failed to hold — while
-   * fading out (M5 placeholder; M7 replaces this with the brick-explosion crash animation).
+   * Flew off the road (careen formula, §12.12): slide off along the MOMENTUM direction — the
+   * segment tangent the position was following, not the lagged heading — while spinning out into
+   * the corner's turn direction (asymptotic ≤ careenMaxSpinRad, §12.16), fading as it goes.
+   * (M5 placeholder; M7 replaces the fade with the brick-explosion crash animation.)
    */
   private enterCareened(): void {
     this.state = CAR_STATE.Careened
     this.fadeElapsedMs = 0
-    this.finalDx = Math.cos(this.headingAngle)
-    this.finalDz = Math.sin(this.headingAngle)
-    this.setTangentTarget(Math.atan2(this.finalDz, this.finalDx))
+    // Momentum (§12.16): the car's position was following the polyline, so its velocity at the
+    // moment of departure is the current segment tangent.
+    this.careenBaseTangent = this.tangentAngle
+    this.finalDx = Math.cos(this.tangentAngle)
+    this.finalDz = Math.sin(this.tangentAngle)
+    this.setTangentTarget(this.tangentAngle)
+    this.careenSpinDir = this.turnDirectionAt(this.seg)
+    this.careenSpinElapsedMs = 0
     this.coastS0 = this.s
     this.coastX = this.holder.position.x
     this.coastZ = this.holder.position.z
@@ -410,6 +432,30 @@ export class CarController {
       console.log(`${this.label} CAREENED OFF s=${this.s.toFixed(1)} v=${this.v.toFixed(2)}`)
     }
     this.logElapsedMs = 0
+  }
+
+  /**
+   * Careen spin-out (§12.16): the heading target sweeps from the momentum tangent into the
+   * corner's turn direction, asymptotically toward careenMaxSpinRad with time constant
+   * careenSpinTauMs — a rapid spin that eases off, carrying the corner's angular momentum,
+   * never a snap.
+   */
+  private updateCareenSpin(stepSeconds: number): void {
+    this.careenSpinElapsedMs += stepSeconds * 1000
+    const tauMs = Math.max(config.careenSpinTauMs, EPSILON_MS)
+    const spin = config.careenMaxSpinRad * (1 - Math.exp(-this.careenSpinElapsedMs / tauMs))
+    this.setTangentTarget(this.careenBaseTangent + this.careenSpinDir * spin)
+  }
+
+  /** Turn direction at a segment: +1 continues increasing heading (cross ≥ 0), −1 otherwise. */
+  private turnDirectionAt(seg: number): number {
+    if (seg + 2 > this.pointCount - 1) return 1
+    const ux = this.points[(seg + 1) * 2] - this.points[seg * 2]
+    const uz = this.points[(seg + 1) * 2 + 1] - this.points[seg * 2 + 1]
+    const vx = this.points[(seg + 2) * 2] - this.points[(seg + 1) * 2]
+    const vz = this.points[(seg + 2) * 2 + 1] - this.points[(seg + 1) * 2 + 1]
+    const cross = ux * vz - uz * vx
+    return cross >= 0 ? 1 : -1
   }
 
   /** Faded out: release GPU resources, detach from the scene graph, emit the outcome event. */

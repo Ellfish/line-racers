@@ -223,8 +223,9 @@ CAREEN RISK — per step while driving (§12.12):
 - The sustain gate (`careenMinSustainUnits`) protects single conditioned tremor kinks (§12.9) while
   genuinely drawn corners sustain long enough to be risky.
 - Quick accel to `maxSpeed`, hold — every constant in `config.ts` for easy refinement.
-- M5 consequence of careening: coast off along the current heading and fade (placeholder). M7 replaces
-  it with the brick-explosion crash animation.
+- M5 consequence of careening: slide off along the momentum tangent while spinning out into the
+  corner's turn direction (asymptotic ≤ `careenMaxSpinRad` ≈ 120°, damped; §12.16), then fade
+  (placeholder). M7 replaces it with the brick-explosion crash animation.
 
 ### 5.6 Car–car collision detection
 
@@ -286,6 +287,9 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | ● `careenSensitivityPerSec` | `2.5` | careen risk rate per second of overspeed ratio (§12.12) |
 | ● `careenMinSustainUnits` | `5` | sustained overspeed before risk accrues — tremor guard (§12.9) |
 | ● `careenEnabled` | `true` | master switch for the careen formula — false = crash-free mode (§12.15) |
+| ● `carMaxSlipRad` | `0.52` | max nose-slip vs the tangent while driving (~30°, §12.16) |
+| ● `careenMaxSpinRad` | `2.1` | careen spin-out asymptote past momentum (~120°, §12.16) |
+| ● `careenSpinTauMs` | `250` | spin-out exponential ease time constant |
 | `cornerLookaheadUnits` | `10` | brakes *before* the corner; full-speed tight turns still overshoot (M7 crash material) |
 | `collisionDistanceUnits` | `4.5` | centre-to-centre crash distance (car width 5) |
 | `roadWidthVoxels` | `7` | odd width fits centre dashes; cars are 5 wide (ART.md §1) |
@@ -471,6 +475,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 13 | Launch burnout | **Planned (user note).** On launch from rest at the start of DRIVE: rear-wheel burnout — brief smoke puffs plus rubber strips on the road for a short section. Spec: ART.md §10; lands as a post-M7 art pass reusing M7's transient-brick machinery. |
 | 14 | Spacebar skip | **Added (user, mid-tuning).** Space ends the draw-phase wait: whatever roads exist immediately advance to the car drop (an active stroke ends first, like lifting the pointer). Desktop convenience only — touch players keep using the idle timeout. |
 | 15 | Dev settings menu | **Added (user).** F1 (desktop/laptop) or a two-finger triple tap (touch) opens a minimal dev settings panel: simple true/false toggles plus a close button, nothing else — v1 flags: `careenEnabled` (new crash-free master switch, default on) and `brakeForCorners`. Toggles write runtime config directly (reset on reload); DEV builds only, tree-shaken from production. If two-finger triple tap proves unreliable on real touch hardware, long-press is the agreed drop-in alternative. |
+| 16 | Careen spin-out | **Momentum + spin (user).** Flying off no longer departs perpendicular: the car slides along its momentum tangent (the segment it was following) while its nose spins into the corner's turn direction — rapid start, exponential ease, asymptotic ≤ ~120° (`careenMaxSpinRad`). A driving slip clamp (`carMaxSlipRad` ~30°) keeps the on-road nose tracking the path: at max-speed hairpins the raw damping lag reached 90°+, which was the true cause of the "sudden perpendicular" look. |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
 
