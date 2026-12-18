@@ -136,10 +136,10 @@ export const config = {
 
   // --- Gameplay: driving (M5, PLAN.md §4, §5.5, §5.8, §6) ------------------------------------
 
-  /** Foot-to-the-floor acceleration (u/s²) — F1-style launch: 0 → maxSpeed in ~1.1s (§12.11). */
-  accel: 60,
-  /** Flat-out speed on straights (u/s) — crosses the visible field in ~1.7s. */
-  maxSpeed: 64,
+  /** Foot-to-the-floor acceleration (u/s²) — F1-style launch: 0 → maxSpeed in ~1.0s (§12.11). */
+  accel: 90,
+  /** Flat-out speed on straights (u/s) — crosses the visible field in ~1.2s. */
+  maxSpeed: 90,
   /** Lateral acceleration budget (u/s²): sets the cornering speed limit sqrt(maxLateralAccel · R).
    *  F1-style grip: gentle bends (R ≳ 15) stay nearly flat-out; tight turns demand real braking. */
   maxLateralAccel: 130,
@@ -147,13 +147,13 @@ export const config = {
   bendSlowFactor: 0.92,
   /** Braking deceleration when entering bends (u/s²) — deliberately weak (10% of the F1 pass,
    *  §12.12): overshooting corners is common; the careen formula decides the consequence. */
-  brakeAccel: 12,
+  brakeAccel: 20,
   /** Curvature lookahead window ahead of the car (world units) — brakes BEFORE the corner. With
    *  weak brakes this is a gentle nudge; overspeed is punished by the careen formula instead. */
   cornerLookaheadUnits: 10,
   /** Careen formula (§12.12): risk rate per second of overspeed ratio above 1.0. Higher = cars
    *  fly off tight/fast corners more readily. */
-  careenSensitivityPerSec: 2.5,
+  careenSensitivityPerSec: 1.5,
   /** Careen formula (§12.12): sustained overspeed distance (world units) before risk accrues.
    *  Protects single conditioned tremor kinks (§12.9); genuine drawn corners sustain longer. */
   careenMinSustainUnits: 5,
@@ -161,8 +161,9 @@ export const config = {
   endFadeDurationMs: 300,
   /** Heading smoothing time constant (ms): the nose lags the tangent a touch through bends. */
   carHeadingTauMs: 60,
-  /** A/B-resolved toggle (§12.12): bend speed management. true = weak brakes + careen risk (the
-   *  shipped behaviour). false = NO bend speed management at all — flat-out slot-car test mode. */
+  /** Bend SPEED management only (§12.12): true = weak brakes toward vLimit (10% power).
+   *  false = no braking at all — pure flat-out. Either way the CAREEN formula is active:
+   *  corners taken too fast still fly off (see careenSensitivityPerSec). */
   brakeForCorners: true,
 
   /** Live paint-brush ribbon shader tunables (ART.md §5). Hue/rainbow is computed in-shader. */
