@@ -355,7 +355,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   staggered within the ~2s step; `SPAWN` state wired after the 3rd line / timeout.
   **Run & test:** draw 1–3 lines → cars drop from above and rev at each start point; then idle (drive is next).
 
-- [ ] **M5 — Drive & the full solo loop** *(medium)*
+- [x] **M5 — Drive & the full solo loop** *(medium)*
   CarController: arc-length following, accel → max speed, bend slowdown (clamped, no crash yet);
   end-of-road straight + fade; all-resolved → roads fade → full reset to `DRAW`.
   **Run & test:** complete rounds end-to-end with one car and three cars; tune speed/cornering configs live.

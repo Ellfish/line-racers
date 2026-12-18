@@ -19,7 +19,8 @@ import { pickCarModel } from './registry'
  *     → DROPPING (accelerating, exponentially damped fall from carDropHeightUnits, then a subtle
  *       squash-and-rebound landing)
  *     → REVVING (rapid small roll/rock wobble for carRevDurationMs)
- *     → IDLE (parked at the spawn point; M4 has no driving, no collisions — edge case #18).
+ *     → IDLE (parked at the spawn point; the M5 CarController takes over from here and drives).
+ *     The spawner exposes each car's holder/mesh/material/stroke via spawnedCars.
  *
  * Timing (all from config, so the LAST car finishes revving within spawnStepTotalMs):
  *   lastStart = spawnStepTotalMs − carDropDurationMs − carRevDurationMs
@@ -46,12 +47,18 @@ const CAR_PHASE = {
 } as const
 type CarPhase = (typeof CAR_PHASE)[keyof typeof CAR_PHASE]
 
-interface SpawnedCar {
+/** What a driving controller (M5) needs from a spawned car: its nodes, material and road. */
+export interface SpawnedCarHandle {
   /** Yaw-only holder: world position on the road + heading. */
   readonly holder: THREE.Group
   /** Mesh built by the M1 builder; child of holder, carries the local roll/pitch/squash animation. */
   readonly mesh: THREE.Mesh
   readonly material: THREE.MeshLambertMaterial
+  /** The conditioned stroke/road this car spawned on (the polyline it drives in M5). */
+  readonly stroke: Stroke
+}
+
+interface SpawnedCar extends SpawnedCarHandle {
   /** This car's start offset on the spawn timeline (ms). */
   readonly startMs: number
   phase: CarPhase
@@ -83,6 +90,11 @@ export class CarSpawner {
   /** True once every car has finished revving and is parked (idle). */
   get allRevsFinished(): boolean {
     return this.timelineMs >= this.lastCarDoneMs - EPSILON_MS
+  }
+
+  /** Handles to the round's spawned cars (one per valid stroke, in spawn order) for the DRIVE phase. */
+  get spawnedCars(): readonly SpawnedCarHandle[] {
+    return this.cars
   }
 
   /** True once a startFade() fade has run to completion. */
@@ -135,7 +147,7 @@ export class CarSpawner {
       this.root.add(holder)
 
       const startMs = i * staggerMs
-      this.cars.push({ holder, mesh, material, startMs, phase: CAR_PHASE.Waiting })
+      this.cars.push({ holder, mesh, material, stroke, startMs, phase: CAR_PHASE.Waiting })
       const doneMs = startMs + config.carDropDurationMs + config.carRevDurationMs
       if (doneMs > this.lastCarDoneMs) this.lastCarDoneMs = doneMs
     }

@@ -1,3 +1,4 @@
+import { CarController } from '../cars/carController'
 import type { CarSpawner } from '../cars/spawn'
 import { config } from '../config'
 import { conditionStroke } from '../path/condition'
@@ -28,20 +29,23 @@ const TIMER_EPSILON_MS = 1e-6
 const NOOP = (): void => {}
 
 /**
- * Round phases (PLAN.md §4). M4 scope — DRAW → SPAWN → (M4 HOLD placeholder) → FADE → DRAW:
+ * Round phases (PLAN.md §4, §5.8). M5 scope — DRAW → SPAWN → DRIVE → FADE → DRAW:
  *   DRAW  — draw up to config.maxLines valid strokes; each conditioned stroke becomes a road that
  *           paves in as voxel bricks (M3). Input accepted only in this state.
  *   SPAWN — starts once the last road build has finished: one car per road drops in, bounces and
  *           revs at the road's start (staggered, all within config.spawnStepTotalMs). Input blocked.
- *   HOLD  — M4 placeholder after all cars have settled: cars sit parked for config.spawnDoneHoldMs
- *           so the moment is visible. M5 replaces HOLD with the DRIVE step.
- *   FADE  — glow ribbons + road bricks + cars fade out together over config.roadFadeDurationMs,
+ *   DRIVE — M5: once all revs are finished, one CarController per car starts on the same fixed step
+ *           and drives its own conditioned polyline (slot-car speed model, PLAN.md §5.5). Each car
+ *           finishes straight off its road end, fading over config.endFadeDurationMs. Input blocked.
+ *   FADE  — runs once EVERY car is resolved (edge case #19: the round waits for the last car):
+ *           glow ribbons + road bricks + cars fade out together over config.roadFadeDurationMs,
  *           then everything is cleared and the state returns to an empty DRAW (drawing works again).
  */
-type RoundPhase = 'DRAW' | 'SPAWN' | 'HOLD' | 'FADE'
+type RoundPhase = 'DRAW' | 'SPAWN' | 'DRIVE' | 'FADE'
 
 /**
- * Game state machine (PLAN.md §4, §5.1, §5.3, §5.4, §5.8, §10 edge cases #1, #2, #7–#9, #11–#13).
+ * Game state machine (PLAN.md §4, §5.1, §5.3, §5.4, §5.5, §5.8, §10 edge cases #1, #2, #7–#9,
+ * #11–#13, #19, #20).
  *
  * DRAW rules:
  * - Up to config.maxLines valid completed strokes per round; a stroke shorter than
@@ -55,7 +59,7 @@ type RoundPhase = 'DRAW' | 'SPAWN' | 'HOLD' | 'FADE'
  *   stroke end (the roads must finish first). Zero lines → no timer (waits indefinitely).
  * - When maxLines is reached or the idle timer fires with ≥1 line, onRoundShouldEnd() fires —
  *   the real DRAW → SPAWN trigger. Input is ignored from that moment on (including while road
- *   builds finish, during SPAWN, HOLD and FADE), so a 4th stroke attempt is silently dropped.
+ *   builds finish, during SPAWN, DRIVE and FADE), so a 4th stroke attempt is silently dropped.
  */
 export class GameState {
   private readonly glow: LineGlow
@@ -68,8 +72,8 @@ export class GameState {
   private phase: RoundPhase = 'DRAW'
   /** True from the round-end trigger until SPAWN begins (waits for in-flight road builds). */
   private spawnPending = false
-  /** Milliseconds counted toward the M4 hold before the round-end fade. */
-  private holdElapsedMs = 0
+  /** One driving controller per spawned car, created together on entering DRIVE (M5). */
+  private readonly controllers: CarController[] = []
   /** Milliseconds counted toward the idle timeout (only accumulates while ≥1 line & no active stroke). */
   private idleElapsedMs = 0
   private firstMoveNotified = false
@@ -190,18 +194,29 @@ export class GameState {
     if (this.phase === 'SPAWN') {
       // SPAWN ends when every car has dropped, bounced, revved and settled (within spawnStepTotalMs).
       if (!this.cars.allRevsFinished) return
-      // ===================== M4 PLACEHOLDER — HOLD =====================
-      // M5 replaces this hold with the DRIVE step: at this single swap point, start driving the
-      // cars along their roads instead of holding them parked for config.spawnDoneHoldMs.
-      this.phase = 'HOLD'
-      this.holdElapsedMs = 0
-      return
+      // M5 DRIVE: one controller per car (each with its own holder/mesh/material + conditioned
+      // stroke). All are created here and take their first fixed step together below, so every
+      // car starts driving on the same tick ("starting at the same time", PLAN.md §4).
+      this.phase = 'DRIVE'
+      this.controllers.length = 0
+      const spawned = this.cars.spawnedCars
+      for (let i = 0; i < spawned.length; i++) {
+        this.controllers.push(new CarController(spawned[i], i))
+      }
+      // Fall through: DRIVE advances the controllers on this same fixed step.
     }
 
-    if (this.phase === 'HOLD') {
-      this.holdElapsedMs += dtMs
-      if (this.holdElapsedMs < config.spawnDoneHoldMs - TIMER_EPSILON_MS) return
-      // Round-end fade: glow + road bricks + cars fade out together over roadFadeDurationMs.
+    if (this.phase === 'DRIVE') {
+      let allResolved = true
+      for (let i = 0; i < this.controllers.length; i++) {
+        const controller = this.controllers[i]
+        controller.update(stepSeconds)
+        if (!controller.resolved) allResolved = false
+      }
+      // Edge case #19: the round waits for the last car to finish (or crash, from M7) and fade.
+      if (!allResolved) return
+      // Every car resolved: round-end fade — glow + road bricks fade out together over
+      // roadFadeDurationMs (finished cars already faded themselves off their road ends).
       this.phase = 'FADE'
       this.glow.fadeAll(config.roadFadeDurationMs, NOOP)
       this.roads.startFade(config.roadFadeDurationMs)
@@ -239,7 +254,7 @@ export class GameState {
     this.active = null
     this.idleElapsedMs = 0
     this.spawnPending = false
-    this.holdElapsedMs = 0
+    this.controllers.length = 0
     this.phase = 'DRAW'
   }
 }
