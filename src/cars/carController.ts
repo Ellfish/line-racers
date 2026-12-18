@@ -209,9 +209,12 @@ export class CarController {
     this.devLog(dtMs)
   }
 
-  /** PLAN.md §5.5 speed model: lookahead curvature → vLimit → target → clamped accel/brake. */
+  /** PLAN.md §5.5 speed model: lookahead curvature → vLimit → target → clamped accel/brake.
+   *  With config.brakeForCorners false (A/B experiment, §12.12) the whole bend-speed path is
+   *  bypassed: no vLimit, no braking toward it, no overspeed clamp — flat-out everywhere. */
   private updateSpeed(stepSeconds: number): void {
-    const turnRadius = this.minTurnRadiusInLookahead()
+    const cornering = config.brakeForCorners
+    const turnRadius = cornering ? this.minTurnRadiusInLookahead() : Infinity
     // Straight window → ∞ radius → vLimit ∞ → target clamps to maxSpeed, overspeed clamp inactive.
     const vLimit = Number.isFinite(turnRadius) ? Math.sqrt(config.maxLateralAccel * turnRadius) : Infinity
     const target = Math.min(config.maxSpeed, vLimit * config.bendSlowFactor)
@@ -226,8 +229,10 @@ export class CarController {
     // M5 has NO crashes: hard-clamp at the overspeed factor so a car that could not brake in time
     // corners slightly over the physical limit but stays glued to the road. M7 replaces this clamp
     // with the bend-crash trigger: v > vLimit · bendCrashFactor → CRASHED (bend overspeed).
-    const clampSpeed = vLimit * config.bendCrashFactor
-    if (this.v > clampSpeed) this.v = clampSpeed
+    if (cornering) {
+      const clampSpeed = vLimit * config.bendCrashFactor
+      if (this.v > clampSpeed) this.v = clampSpeed
+    }
 
     if (this.devLogEnabled) {
       this.lastVLimit = vLimit

@@ -157,6 +157,10 @@ export const config = {
   endFadeDurationMs: 300,
   /** Heading smoothing time constant (ms): the nose lags the tangent a touch through bends. */
   carHeadingTauMs: 60,
+  /** A/B toggle (§12.12): bend speed management. true = brake for corners (vLimit → target →
+   *  overspeed clamp, PLAN.md §5.5). false = NO bend speed management at all — cars go flat-out
+   *  everywhere, glued to their road at any speed. Currently false for a no-braking test drive. */
+  brakeForCorners: false,
 
   /** Live paint-brush ribbon shader tunables (ART.md §5). Hue/rainbow is computed in-shader. */
   brushGlow: {
