@@ -288,8 +288,6 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | ● `careenMinSustainUnits` | `5` | sustained overspeed before risk accrues — tremor guard (§12.9) |
 | ● `careenEnabled` | `true` | master switch for the careen formula — false = crash-free mode (§12.15) |
 | ● `carMaxSlipRad` | `0.52` | max nose-slip vs the tangent while driving (~30°, §12.16) |
-| ● `careenMaxSpinRad` | `2.1` | careen spin-out asymptote past momentum (~120°, §12.16) |
-| ● `careenSpinTauMs` | `250` | spin-out exponential ease time constant |
 | `cornerLookaheadUnits` | `10` | brakes *before* the corner; full-speed tight turns still overshoot (M7 crash material) |
 | `collisionDistanceUnits` | `4.5` | centre-to-centre crash distance (car width 5) |
 | `roadWidthVoxels` | `7` | odd width fits centre dashes; cars are 5 wide (ART.md §1) |

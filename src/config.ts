@@ -164,10 +164,6 @@ export const config = {
   /** Max nose-slip while driving (rad): the damped heading may lag the path tangent, but never
    *  more than this (~30°) — at extreme cornering rates the raw lag would exceed 90° (§12.16). */
   carMaxSlipRad: 0.52,
-  /** Careen spin-out (§12.16): asymptotic total spin past the momentum direction (rad, ~120°). */
-  careenMaxSpinRad: 2.1,
-  /** Careen spin-out (§12.16): exponential ease time constant (ms) — rapid start, eases off. */
-  careenSpinTauMs: 250,
   /** FINISHED/CAREENED fade duration past the road end / careen (ms): coast + fade out. */
   endFadeDurationMs: 600,
   /** Heading smoothing time constant (ms): the nose lags the tangent a touch through bends. */
