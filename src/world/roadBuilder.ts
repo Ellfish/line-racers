@@ -304,9 +304,11 @@ export class RoadBuilder {
     }
 
     /**
-     * Finish-line row (§12.18, ART.md §1): full-width checker band spanning offsets
-     * −halfLeft..halfRight — palette black/white by world-cell parity (a proper grid checker).
-     * Curbs and dashes do not run here; existing curb sub-bricks in a claimed cell are evicted.
+     * Finish-line row (§12.18, ART.md §1): checker band across the road's INTERIOR columns
+     * (interiorLeft..interiorRight — between the curbs, like a real painted finish line), palette
+     * black/white by world-cell parity. Dashes stop here; the curb band continues alongside.
+     * Interior cells are always inside the true ±3.5 edge envelope, so no cube can poke past
+     * the road edge (the fix for the stray-cube artifact).
      */
     const stampFinishRowAt = (arc: number): void => {
       locate(arc)
@@ -314,7 +316,7 @@ export class RoadBuilder {
       const z = pz
       const nx = pnx
       const nz = pnz
-      for (let offset = -halfLeft; offset <= halfRight; offset++) {
+      for (let offset = interiorLeft; offset <= interiorRight; offset++) {
         const cx = Math.floor(x + nx * offset)
         const cz = Math.floor(z + nz * offset)
         const key = `${cx},${cz}`
@@ -333,7 +335,7 @@ export class RoadBuilder {
     }
 
     // Finish line (§12.18): the last config.finishLineLengthUnits of the road is the checker
-    // band; curbs and dashes stop where it begins. finishStart = Infinity disables it.
+    // band across the interior (dashes stop; curbs continue). finishStart = Infinity disables.
     const finishEnabled = config.finishLineLengthUnits > EPSILON
     const finishStart = finishEnabled
       ? Math.max(0, length - config.finishLineLengthUnits)
@@ -349,20 +351,20 @@ export class RoadBuilder {
     if (useSubvoxelEdges) {
       let curbArc = 0
       while (arc < length - EPSILON) {
-        while (curbArc <= arc && curbArc < finishStart) {
+        while (curbArc <= arc) {
           stampCurbAt(curbArc)
           curbArc += curbStep
         }
         stampRowAt(arc)
         arc += stampStep
       }
-      while (curbArc < length - EPSILON && curbArc < finishStart) {
+      while (curbArc < length - EPSILON) {
         stampCurbAt(curbArc)
         curbArc += curbStep
       }
-      // Always include the exact end point (covers the last row / edge; curbs skip the finish).
+      // Always include the exact end point for both layers (covers the last row / edge).
       stampRowAt(length)
-      if (finishStart > length) stampCurbAt(length)
+      stampCurbAt(length)
     } else {
       while (arc < length - EPSILON) {
         stampRowAt(arc)

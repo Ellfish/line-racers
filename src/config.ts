@@ -101,8 +101,9 @@ export const config = {
   /** Sub-voxel curb lattice (world units); 1.0 reverts to full-brick edges (ART.md §1). */
   roadEdgeSubvoxelUnits: 0.5,
   /** Finish line (§12.18): length of the black/white checker band at each road's end (world
-   *  units); 0 disables. The band spans the full road width, replacing curbs and dashes. */
-  finishLineLengthUnits: 4,
+   *  units); 0 disables. The band spans the road's interior between the curbs; dashes stop
+   *  where it begins, curbs continue alongside. */
+  finishLineLengthUnits: 2,
   /** Path conditioning forgiveness: arc-length Gaussian smoothing window (world units). */
   strokeSmoothWindowUnits: 3,
   /** Path conditioning forgiveness: minimum turn radius floor (world units); tighter turns are

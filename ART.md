@@ -15,9 +15,11 @@ visual question isn't answered here or in PLAN.md, stop and ask — don't improv
   (0.5) sub-lattice — 0.5 × 0.5 × 1 bricks following the true ±3.5 edge line — while the road
   interior keeps full 1 × 1 bricks. Mixed voxel resolutions give the "detailed voxel" look
   (think Crossy Road grass edges) instead of staircase jaggies; total road width is unchanged.
-- **Finish lines:** the last `finishLineLengthUnits` (2) of every road is a full-width
-  black-and-white checker band (palette `black` + `white`, world-cell parity) — a proper grid
-  checker across all 7 columns; curbs and centre dashes stop where it begins (§12.18).
+- **Finish lines:** the last `finishLineLengthUnits` (2) of every road is a black-and-white
+  checker band (palette `black` + `white`, world-cell parity) across the road's **interior
+  columns, between the curbs** — a painted finish line. Dashes stop where it begins; the curb
+  band continues alongside. Interior cells always sit inside the true ±3.5 edge envelope, so
+  no brick ever pokes past the road edge (§12.18).
 - Cars: footprint **5 wide × 10 long** (including tyres), **6 tall** — one brick of margin each side on a road.
 - Ground checker cells are 2×2 units (`groundA` / `groundB`).
 

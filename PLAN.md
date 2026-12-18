@@ -180,8 +180,9 @@ frame-dependent factors.
   diagonals and curves while the interior stays full 1 × 1 bricks. At crossings an interior cell
   supersedes curb sub-bricks inside it (a proper junction: asphalt runs through, curbs break).
 - **Finish lines (§12.18):** the last `finishLineLengthUnits` (2) of every road stamps as a
-  full-width black/white checker band (world-cell parity) instead of interior + curb rows —
-  dashes and curbs stop where the checker begins, and it paves in with the road's sweep.
+  black/white checker band across the road's INTERIOR columns (between the curbs, like a painted
+  finish line) — dashes stop where it begins, curbs continue alongside, and it paves in with the
+  road's sweep. Interior cells sit inside the true edge envelope, so no brick pokes past the edge.
 - Cell colouring rules: outermost column each side = **alternating red/white curb bricks** (by arc length);
   centre column = **dashed white line — OPTIONAL** (`centreDashEnabled`, off by default per §12.19:
   the centre is plain asphalt parity); interior = two dark asphalt shades (checker-ish for texture).
@@ -493,7 +494,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 15 | Dev settings menu | **Added (user).** F1 (desktop/laptop) or a two-finger triple tap (touch) opens a minimal dev settings panel: simple true/false toggles plus a close button, nothing else — v1 flags: `careenEnabled` (new crash-free master switch, default on) and `brakeForCorners`. Toggles write runtime config directly (reset on reload); DEV builds only, tree-shaken from production. If two-finger triple tap proves unreliable on real touch hardware, long-press is the agreed drop-in alternative. |
 | 16 | Careen spin-out | **Momentum + spin (user).** Flying off no longer departs perpendicular: the car slides along its momentum tangent (the segment it was following) while its nose spins into the corner's turn direction — rapid start, exponential ease, asymptotic ≤ ~120° (`careenMaxSpinRad`). A driving slip clamp (`carMaxSlipRad` ~30°) keeps the on-road nose tracking the path: at max-speed hairpins the raw damping lag reached 90°+, which was the true cause of the "sudden perpendicular" look. |
 | 17 | Death kinds | **Split consequences (user).** Car-vs-car collisions and cars running into live debris explode into bricks — debris is an obstacle, so pile-ups cascade. Bend careens do NOT explode: they slide off with momentum + spin (§12.16) and follow the surface height (road top over road cells, ground elsewhere, damped `careenSurfaceTauMs`) like resting bricks — never falling through a road they cross. |
-| 18 | Finish lines | **Added (user).** The last 2 units of every road stamp as a full-width black/white checker band (`black` + `white` by world-cell parity) — curbs and dashes stop where it begins; it paves in with the road's sweep. `finishLineLengthUnits` tunes it, 0 disables. |
+| 18 | Finish lines | **Added (user); refined.** The last 2 units of every road stamp as a black/white checker band (`black` + `white` by world-cell parity) across the road's INTERIOR — between the curbs, like a painted finish line. First cut spanned the full width incl. curb columns, which let single cubes poke past the true edge on diagonals; the interior-only band fixes that by construction. Dashes stop at the band; curbs continue alongside; paves in with the sweep. `finishLineLengthUnits` tunes it, 0 disables. |
 | 19 | Centre dashes | **Off by default (user).** The dotted centreline is now optional — `centreDashEnabled: false`; the centre column stamps as plain asphalt parity. Toggleable at runtime in the dev settings menu (`centre dashes`). |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
