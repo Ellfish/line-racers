@@ -20,6 +20,11 @@ export const PALETTE = {
   yellow: '#f5c542',
   skyBlue: '#3fa7e0',
   leafGreen: '#58b849',
+  racingBlue: '#2e6fdf',
+  racingBlueDark: '#1c4a9e',
+  papaya: '#ff7d2e',
+  papayaDark: '#c6581a',
+  rallyGreenDark: '#39762f',
   smokeGrey: '#8a8a90',
 } as const
 

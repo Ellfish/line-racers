@@ -1,8 +1,10 @@
 import * as THREE from 'three'
 import { config } from '../config'
 import { PALETTE, type PaletteId } from '../palette'
-import { CAR_ANCHOR, parseCarModel, type Brick } from './model'
-import { RED_RACER } from './models/red-racer'
+import { CAR_ANCHOR, parseCarModel, type Brick, type CarModel } from './model'
+import { STOCK_CAR } from './models/stock-car'
+import { FORMULA_ONE } from './models/formula-one'
+import { RALLY_CAR } from './models/rally-car'
 
 /**
  * Corner offsets of a unit cube's 6 faces, wound counter-clockwise as seen from outside.
@@ -115,10 +117,17 @@ export function buildCarMesh(bricks: readonly Brick[]): THREE.Mesh {
   return new THREE.Mesh(buildCarGeometry(bricks), material)
 }
 
-// Dev check (ART.md §8): the red-racer source must parse to exactly 146 bricks.
+// Dev check (ART.md §8): every roster model must parse to its exact brick count.
 if (import.meta.env.DEV) {
-  const brickCount = parseCarModel(RED_RACER).length
-  if (brickCount !== 146) {
-    throw new Error(`red-racer: expected 146 bricks (ART.md §8), parsed ${brickCount}`)
+  const expected: ReadonlyArray<readonly [CarModel, number]> = [
+    [STOCK_CAR, 146],
+    [FORMULA_ONE, 123],
+    [RALLY_CAR, 126],
+  ]
+  for (const [model, count] of expected) {
+    const brickCount = parseCarModel(model).length
+    if (brickCount !== count) {
+      throw new Error(`${model.id}: expected ${count} bricks (ART.md §8), parsed ${brickCount}`)
+    }
   }
 }

@@ -1,18 +1,18 @@
 import type { CarModel } from '../model'
 
 /**
- * v1 hero car — transcribed verbatim from ART.md §8 (146 bricks).
- * Toy-like NASCAR-style stock car: red body, dark rocker skirts, splitter, spoiler,
+ * v1 stock car — transcribed verbatim from ART.md §8.1 (146 bricks).
+ * Toy-like NASCAR-style stock car: racing-blue body, dark-blue rocker skirts, splitter, spoiler,
  * white door number panels, full-width glass band, roof number patch. No face.
- * Legend: R racerRed · r racerRedDark · K black · W white · G glass · C chrome · '.' empty
+ * Legend: R racingBlue · r racingBlueDark · K black · W white · G glass · C chrome · '.' empty
  * Rows are z 0→7 (top→bottom); each row is x 0→15 (left→right = REAR→FRONT; forward = +x).
  */
-export const RED_RACER: CarModel = {
-  id: 'red-racer',
-  name: 'Red Racer',
+export const STOCK_CAR: CarModel = {
+  id: 'stock-car',
+  name: 'Stock Car',
   legend: {
-    R: 'racerRed',
-    r: 'racerRedDark',
+    R: 'racingBlue',
+    r: 'racingBlueDark',
     K: 'black',
     W: 'white',
     G: 'glass',
