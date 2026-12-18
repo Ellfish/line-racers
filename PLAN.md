@@ -259,7 +259,7 @@ CAREEN RISK — per step while driving (§12.12):
 - Multi-car pile-up: one shared pool, one fade timer started at the *last* crash in the group.
 - Bend careens (§5.5) do NOT explode: the car slides off with its momentum (§12.16/§12.17). The
   explosive deaths are car-vs-car collisions (§5.6) and **cars driving into live debris (§12.17)**.
-- Emits `carCrashed` / `carFinished` events — the hooks the future counters feature will subscribe to.
+- Emits `carCrashed` / `carFinished` events — the score counters (M9) subscribe to these.
 
 ### 5.8 End of road, resolve & reset
 
@@ -424,9 +424,10 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   final config sweep with everything tunable double-checked.
   **Run & test:** 60fps on the target integrated-GPU laptop and both phone classes.
 
-- [ ] **M9 — (Future) Score counters** *(small, hooks already in)*
+- [x] **M9 — Score counters** *(small, hooks already in — built on user request)*
   Subscribe to `carCrashed`/`carFinished`; totals persist across resets; small translucent counters —
-  top-left "made it", top-right "crashed" (§12.7) — out of the drawing area. **Not built in v1 by design.**
+  top-left "made it", top-right "crashed" (§12.7) — out of the drawing area, pointer-events none.
+  Session-scoped: a page reload starts a fresh count. `showScoreCounters` hides them.
 
 ---
 
@@ -488,7 +489,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 4 | Road width | **Fixed**, never derived from stroke wobble. Width amended 5 → 7 voxels in the art pass (ART.md §1) so a 5-wide car fits with a brick of margin each side — the *fixedness* is unchanged. |
 | 5 | Two roads drawn along the same path | **Keep** — the near-instant crash is emergent fun (edge case #6). |
 | 6 | Very long strokes | **Truncate silently** at `strokeMaxLengthUnits` (edge case #2). |
-| 7 | Score counters (future M9) | **As proposed** — small translucent counters: top-left "made it", top-right "crashed". |
+| 7 | Score counters (M9) | **As proposed and built (M9, user request).** Small translucent counters: top-left "made it" (white), top-right "crashed" (curbRed) — accumulated across round resets, session-scoped. |
 | 8 | Car character design | **Dropped.** No eyes or facial features — the McQueen-inspired archetype was cut after the first visual review; `red-racer` is now a toy-like NASCAR-style stock car, same red palette, slightly more bricks (128 → 146, ART.md §8). |
 | 9 | Road forgiveness | **Required for young players.** Jerky input must never create punishing roads: every stroke is conditioned (arc-length smoothing + minimum-turn-radius floor, §5.1) so tremor can't build crash-traps. Deliberately drawn sharp turns must survive conditioning so high-speed crashes remain possible. The game is being designed for a 5-year-old learning the mouse. |
 | 10 | Road edge smoothness | **Sub-voxel curbs.** Full-brick edges looked too jagged; each curb band now rasterizes at 0.5 sub-voxel resolution following the true edge line while interiors stay 1×1 (ART.md §1, PLAN.md §5.3). Config-revertible (`roadEdgeSubvoxelUnits`). |

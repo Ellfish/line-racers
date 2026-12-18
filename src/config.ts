@@ -82,6 +82,9 @@ export const config = {
   roadFadeDurationMs: 300,
   /** Faint "hold and drag to draw a line" hint until the first stroke moves (PLAN.md §12.1). */
   showFirstRunHint: true,
+  /** Session score counters (M9, §12.7): "made it" / "crashed" at the top corners, accumulated
+   *  across round resets; false hides them entirely. */
+  showScoreCounters: true,
 
   // --- Gameplay: voxel roads (M3, PLAN.md §5.1, §5.3, §6, §12.9) ------------------------------
 

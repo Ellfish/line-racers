@@ -9,6 +9,7 @@ import { createKeyboardShortcuts } from './input/keyboard'
 import { createPointerInput } from './input/pointer'
 import { createTwoFingerTripleTap } from './input/touchGesture'
 import { DebrisSystem } from './physics/debris'
+import { createScoreCounters } from './ui/scoreCounters'
 import type { DevMenu } from './ui/devMenu'
 import { VoxelPool } from './render/voxelRenderer'
 import { createGround } from './world/ground'
@@ -264,6 +265,10 @@ createKeyboardShortcuts({
 // ---------------------------------------------------------------------------
 // Loop: fixed-step simulation + render every animation frame
 // ---------------------------------------------------------------------------
+
+// Session score counters (M9, §12.7): "made it" / "crashed" at the top corners, accumulated
+// across round resets; page reload starts a fresh session.
+createScoreCounters()
 
 const fpsOverlay: FpsOverlay | null =
   import.meta.env.DEV && config.dev.showFpsOverlay ? createFpsOverlay() : null

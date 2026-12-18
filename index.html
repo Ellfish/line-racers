@@ -44,7 +44,7 @@
 
       #fps-overlay {
         position: fixed;
-        top: 8px;
+        top: 30px;
         left: 10px;
         z-index: 2;
         pointer-events: none;
@@ -54,6 +54,31 @@
         white-space: pre;
         user-select: none;
         -webkit-user-select: none;
+      }
+
+      /* Session score counters (M9, §12.7): top corners, translucent, never in the drawing's
+         way (pointer-events: none). Colours are set from palette.ts in JS — no inline colour. */
+      #score-made,
+      #score-crashed {
+        position: fixed;
+        top: 8px;
+        z-index: 2;
+        pointer-events: none;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.4;
+        white-space: pre;
+        user-select: none;
+        -webkit-user-select: none;
+        opacity: 0.6;
+      }
+
+      #score-made {
+        left: 10px;
+      }
+
+      #score-crashed {
+        right: 10px;
       }
 
       /* First-run hint (PLAN.md §12.1): faint, out of the way; .visible toggled from main.ts.
