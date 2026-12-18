@@ -415,15 +415,38 @@ export class GameState {
   }
 
   /**
-   * Spacebar: skip the draw-phase wait (decision §12.14). With ≥1 completed road, immediately
-   * requests the round end — cars drop and race once in-flight paving finishes (≤ 700ms). Any
-   * active stroke is ended first, exactly like lifting the pointer; with 0 roads nothing happens.
+   * Spacebar (decision §12.14, edge case #28): skip waits.
+   * - `DRAW`: skip the draw-phase wait (≥1 road → immediate round end; an active stroke ends
+   *   first, like lifting the pointer; 0 roads → nothing).
+   * - `DRIVE` where EVERY controller is resolved (cars all crashed/completed — debris may still
+   *   be holding/tumbling or the road fade still pending): reset the round immediately — the
+   *   ~3.3s debris hold + fade wait is skipped.
+   * - `FADE` (roads/glow mid-fade): reset immediately. Mid-fade glow ribbons simply finish their
+   *   own ≤300ms per-slot fade in the background afterwards (harmless — LineGlow owns those
+   *   fades); roads/cars/debris are cleared outright by resetRound().
+   * - `SPAWN` and mid-race `DRIVE` (cars still driving): no-op, exactly as before.
    */
   onSkipRequested(): void {
+    if (this.phase === 'DRIVE' && this.allControllersResolved()) {
+      this.resetRound()
+      return
+    }
+    if (this.phase === 'FADE') {
+      this.resetRound()
+      return
+    }
     if (this.phase !== 'DRAW' || this.spawnPending) return
     if (this.active !== null) this.onStrokeEnd()
     if (this.strokes.length === 0) return
     this.onRoundShouldEnd()
+  }
+
+  /** True when zero controllers remain unresolved (cars crashed or completed). */
+  private allControllersResolved(): boolean {
+    for (let i = 0; i < this.controllers.length; i++) {
+      if (!this.controllers[i].resolved) return false
+    }
+    return true
   }
 
   /**
