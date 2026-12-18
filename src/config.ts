@@ -145,22 +145,25 @@ export const config = {
   maxLateralAccel: 130,
   /** Target fraction of the cornering limit: the car aims slightly under vLimit. */
   bendSlowFactor: 0.92,
-  /** Overspeed factor over vLimit. M5 hard-clamps v to vLimit · bendCrashFactor (no crashes yet);
-   *  M7 replaces the clamp with the bend-crash trigger (enabled in M7). */
-  bendCrashFactor: 1.18,
-  /** Braking deceleration when entering bends (u/s²) — carbon-slam (~6g in world scale). */
-  brakeAccel: 120,
-  /** Curvature lookahead window ahead of the car (world units) — brakes BEFORE the corner. A
-   *  full-speed approach to a genuinely tight turn still overshoots: clamped in M5, crash in M7. */
+  /** Braking deceleration when entering bends (u/s²) — deliberately weak (10% of the F1 pass,
+   *  §12.12): overshooting corners is common; the careen formula decides the consequence. */
+  brakeAccel: 12,
+  /** Curvature lookahead window ahead of the car (world units) — brakes BEFORE the corner. With
+   *  weak brakes this is a gentle nudge; overspeed is punished by the careen formula instead. */
   cornerLookaheadUnits: 10,
+  /** Careen formula (§12.12): risk rate per second of overspeed ratio above 1.0. Higher = cars
+   *  fly off tight/fast corners more readily. */
+  careenSensitivityPerSec: 2.5,
+  /** Careen formula (§12.12): sustained overspeed distance (world units) before risk accrues.
+   *  Protects single conditioned tremor kinks (§12.9); genuine drawn corners sustain longer. */
+  careenMinSustainUnits: 5,
   /** FINISHED fade duration past the road end (ms): straight-line coast + fade out. */
   endFadeDurationMs: 300,
   /** Heading smoothing time constant (ms): the nose lags the tangent a touch through bends. */
   carHeadingTauMs: 60,
-  /** A/B toggle (§12.12): bend speed management. true = brake for corners (vLimit → target →
-   *  overspeed clamp, PLAN.md §5.5). false = NO bend speed management at all — cars go flat-out
-   *  everywhere, glued to their road at any speed. Currently false for a no-braking test drive. */
-  brakeForCorners: false,
+  /** A/B-resolved toggle (§12.12): bend speed management. true = weak brakes + careen risk (the
+   *  shipped behaviour). false = NO bend speed management at all — flat-out slot-car test mode. */
+  brakeForCorners: true,
 
   /** Live paint-brush ribbon shader tunables (ART.md §5). Hue/rainbow is computed in-shader. */
   brushGlow: {

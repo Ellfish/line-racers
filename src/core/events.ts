@@ -1,8 +1,8 @@
 /**
  * Tiny pub/sub for gameplay events (PLAN.md §3) — the hooks the future M9 counters subscribe to.
- * Gameplay emits; nothing in the core loop subscribes yet. No dependencies, no allocations on emit.
+ * 'carCrashed' fires from the M5 careen-off placeholder (§12.12); M7's debris crash reuses it.
  */
-export type GameEvent = 'carFinished' // M7 adds 'carCrashed'
+export type GameEvent = 'carFinished' | 'carCrashed'
 
 type Listener = () => void
 

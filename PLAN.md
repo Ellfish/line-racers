@@ -198,15 +198,25 @@ Arc-length parameter `s` along the car's polyline; heading from the tangent (dam
 ```
 vLimit   = sqrt(maxLateralAccel * turnRadius)        // physical cornering limit
 target   = min(maxSpeed, vLimit * bendSlowFactor)    // aim slightly under the limit
-v       += clamp(target − v, −brakeAccel·dt, +accel·dt)
-if v > vLimit * bendCrashFactor  →  BEND CRASH      // flew off the outside of the corner
+v       += clamp(target − v, −brakeAccel·dt, +accel·dt)   // brakes deliberately weak (§12.12)
+
+CAREEN RISK — per step while driving (§12.12):
+  ratio = v² / (maxLateralAccel · R_now)             // 1.0 = at the grip limit; R_now = tightest
+                                                     // radius at the car's current position
+  ratio > 1 → overspeedDist += v·dt   (reset to 0 otherwise)
+  risk accrues only after overspeedDist ≥ careenMinSustainUnits
+  P(careen this step) = 1 − e^(−careenSensitivityPerSec · (ratio − 1) · dt)
 ```
 
-- Curvature is measured on a **lookahead window** (`cornerLookaheadUnits`) so the car slows *before* the bend.
-- Quick accel to `maxSpeed`, hold, shed speed in proportion to bend tightness — exactly the brief's behaviour,
-  with every constant in `config.ts` for easy refinement.
-- v1 keeps `bendCrashFactor` disabled via a hard clamp until the crash system lands (M7), so testing
-  mid-build never looks broken.
+- Curvature for *braking* is measured on a **lookahead window** (`cornerLookaheadUnits`) so the car
+  slows *before* the bend; the careen formula uses only the radius at the car's current position (O(1)).
+- Brakes are deliberately weak (10% of the F1 pass, §12.12) — overshooting corners is common, and the
+  careen formula decides the consequence: tighter bend × higher speed = more likely to fly off.
+- The sustain gate (`careenMinSustainUnits`) protects single conditioned tremor kinks (§12.9) while
+  genuinely drawn corners sustain long enough to be risky.
+- Quick accel to `maxSpeed`, hold — every constant in `config.ts` for easy refinement.
+- M5 consequence of careening: coast off along the current heading and fade (placeholder). M7 replaces
+  it with the brick-explosion crash animation.
 
 ### 5.6 Car–car collision detection
 
@@ -263,9 +273,10 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | ● `accel` | `60 u/s²` | F1-style launch → 0 to max in ~1.1s (§12.11) |
 | ● `maxSpeed` | `64 u/s` | crosses the visible field in ~1.7s |
 | ● `maxLateralAccel` | `130 u/s²` | F1-style grip; gentle bends stay nearly flat-out |
+| ● `brakeAccel` | `12 u/s²` | deliberately weak (10%, §12.12) — the careen formula handles overspeed |
 | ● `bendSlowFactor` | `0.92` | target fraction of the cornering limit |
-| ● `bendCrashFactor` | `1.18` | crash threshold (enabled in M7) |
-| ● `brakeAccel` | `120 u/s²` | carbon-slam decel before bends (~6g) |
+| ● `careenSensitivityPerSec` | `2.5` | careen risk rate per second of overspeed ratio (§12.12) |
+| ● `careenMinSustainUnits` | `5` | sustained overspeed before risk accrues — tremor guard (§12.9) |
 | `cornerLookaheadUnits` | `10` | brakes *before* the corner; full-speed tight turns still overshoot (M7 crash material) |
 | `collisionDistanceUnits` | `4.5` | centre-to-centre crash distance (car width 5) |
 | `roadWidthVoxels` | `7` | odd width fits centre dashes; cars are 5 wide (ART.md §1) |
@@ -366,8 +377,9 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   **Run & test:** crossing lines → flash exactly when cars are simultaneously close; offset timing = no crash.
 
 - [ ] **M7 — Crash & debris — the money shot** *(large)*
-  Debris pool + impulses + tumble + 3s/0.3s fade; multi-car pile-ups; bend-overspeed crash enabled
-  (`bendCrashFactor` unclamped); `carCrashed`/`carFinished` events; reset completes after crashes.
+  Debris pool + impulses + tumble + 3s/0.3s fade; multi-car pile-ups; the bend careen trigger is
+  ALREADY live from M5 (§5.5 formula, coast-off placeholder) — M7 swaps the placeholder consequence
+  for the brick-explosion animation; `carCrashed`/`carFinished` events; reset completes after crashes.
   **Run & test:** engineer crossings and pile-ups; bricks retain car momentum, bounce, tumble, fade on cue.
 
 - [ ] **M8 — Polish & performance pass** *(medium)*
@@ -442,6 +454,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 9 | Road forgiveness | **Required for young players.** Jerky input must never create punishing roads: every stroke is conditioned (arc-length smoothing + minimum-turn-radius floor, §5.1) so tremor can't build crash-traps. Deliberately drawn sharp turns must survive conditioning so high-speed crashes remain possible. The game is being designed for a 5-year-old learning the mouse. |
 | 10 | Road edge smoothness | **Sub-voxel curbs.** Full-brick edges looked too jagged; each curb band now rasterizes at 0.5 sub-voxel resolution following the true edge line while interiors stay 1×1 (ART.md §1, PLAN.md §5.3). Config-revertible (`roadEdgeSubvoxelUnits`). |
 | 11 | Car pace | **F1-style.** Much faster after first playtest: maxSpeed 28 → 64 u/s, launch 60 u/s², carbon-slam brakes 120 u/s², grip 130 u/s², lookahead 10u, heading τ 60ms. Gentle bends stay nearly flat-out; deliberately tight turns demand real braking — full-speed entries overshoot (clamp in M5, crash in M7). |
+| 12 | Corner brakes & careen | **Weak brakes + careen formula.** After testing flat-out mode, brakes stay ON but at 10% power (12 u/s²) so corners are regularly overshot; the bend-crash logic is now probabilistic — ratio = v²/(grip·R) at the car's current position, a sustain gate (5u) that ignores conditioned tremor kinks (§12.9), then P(careen) per step scaling with (ratio − 1). Tighter × faster = more likely to fly off. M5 shows careens as coast-off-and-fade; M7 upgrades to the debris explosion. |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
 

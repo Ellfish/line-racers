@@ -20,9 +20,17 @@ import { CAR_REST_Y, type SpawnedCarHandle } from './spawn'
  *     centre lies in the lookahead window [s, s + cornerLookaheadUnits]. A bend therefore enters
  *     the window BEFORE the car reaches it, dropping vLimit and making the car brake early; the
  *     tighter the bend, the lower vLimit. An empty/straight window gives radius ∞ (no limit).
- *   - M5 has no crashes: v is hard-clamped to vLimit · bendCrashFactor. M7 replaces this clamp with
- *     the bend-crash trigger. The car aims below the physical limit (bendSlowFactor); if it could
- *     not brake in time it corners slightly over the limit, stuck to the road — forgiving.
+ *     Brakes are deliberately weak (§12.12): brakeAccel is 10% of the F1 pass, so overshooting
+ *     corners is common — the careen formula decides the consequences, not the brakes.
+ *   - Careen-off risk (§12.12): the tighter the bend combined with the higher the speed, the more
+ *     likely the car flies off. Uses the tightest radius at the car's CURRENT position (O(1)):
+ *       ratio = v² / (maxLateralAccel · R)   — 1.0 = at the grip limit
+ *     Overspeed distance accumulates while ratio > 1 (resets below); risk accrues only once it
+ *     exceeds careenMinSustainUnits — single conditioned tremor kinks (§12.9) never sustain long
+ *     enough to qualify, genuinely drawn corners do. Then per step:
+ *       P(careen) = 1 − e^(−careenSensitivityPerSec · (ratio − 1) · dt)
+ *     M5 consequence: CAREENED — coast off along the current heading and fade out (placeholder).
+ *     M7 replaces the coast-and-fade with the brick-explosion crash animation.
  *   - Heading: the tangent at s is the damping target (unwrapped angle so it never jumps at ±π);
  *     the visible heading follows it through core/math.ts damp() with config.carHeadingTauMs, so
  *     the nose lags a touch through bends — the slight drift feel of PLAN.md §4 / §5.5.
@@ -53,7 +61,9 @@ const DEV_LOG_INTERVAL_MS = 250
 const CAR_STATE = {
   Driving: 0,
   Finished: 1,
-  Resolved: 2,
+  /** Left the road mid-bend (careen, §12.12): coasting off + fading — the M5 crash placeholder. */
+  Careened: 2,
+  Resolved: 3,
 } as const
 type CarState = (typeof CAR_STATE)[keyof typeof CAR_STATE]
 
@@ -104,6 +114,13 @@ export class CarController {
   /** Final unit tangent (x, z) captured at the road end — the FINISHED straight-line direction. */
   private finalDx = 1
   private finalDz = 0
+  /** Arc length at which the current straight-line coast began (road end, or the careen point). */
+  private coastS0 = 0
+  /** Coast anchor: the world position where the straight-line coast began. */
+  private coastX = 0
+  private coastZ = 0
+  /** Sustained overspeed distance (world units) feeding the careen formula (§12.12). */
+  private overspeedDist = 0
   private fadeElapsedMs = 0
 
   // Dev-only tuning log state (rate-limited; never touched in production builds).
@@ -189,14 +206,16 @@ export class CarController {
         this.updateFinishedPose(stepSeconds)
       } else {
         this.updateDrivingPose(stepSeconds)
+        // Careen check after the pose update: it reads the car's CURRENT segment/radius (§12.12).
+        this.careenCheck(stepSeconds)
       }
     } else {
-      // FINISHED: keep coasting straight along the final tangent at the final speed.
+      // FINISHED / CAREENED: keep coasting straight along the captured direction at final speed.
       this.s += this.v * stepSeconds
       this.updateFinishedPose(stepSeconds)
     }
 
-    if (this.state === CAR_STATE.Finished) {
+    if (this.state === CAR_STATE.Finished || this.state === CAR_STATE.Careened) {
       this.fadeElapsedMs += dtMs
       const opacity = 1 - this.fadeElapsedMs / this.fadeDurationMs
       this.material.opacity = opacity > 0 ? opacity : 0
@@ -226,13 +245,8 @@ export class CarController {
     else if (dv < -maxBrake) dv = -maxBrake
     this.v += dv
 
-    // M5 has NO crashes: hard-clamp at the overspeed factor so a car that could not brake in time
-    // corners slightly over the physical limit but stays glued to the road. M7 replaces this clamp
-    // with the bend-crash trigger: v > vLimit · bendCrashFactor → CRASHED (bend overspeed).
-    if (cornering) {
-      const clampSpeed = vLimit * config.bendCrashFactor
-      if (this.v > clampSpeed) this.v = clampSpeed
-    }
+    // No overspeed clamp: with weak brakes (§12.12) overshooting corners is expected, and the
+    // careen formula (careenCheck) decides the consequence — stay glued, or fly off the road.
 
     if (this.devLogEnabled) {
       this.lastVLimit = vLimit
@@ -283,14 +297,13 @@ export class CarController {
     this.applyHeading(stepSeconds)
   }
 
-  /** FINISHED pose: straight along the final tangent past the last sample, ignoring all roads. */
+  /** FINISHED / CAREENED pose: straight along the captured direction from the coast anchor. */
   private updateFinishedPose(stepSeconds: number): void {
-    const over = this.s - this.totalLength
-    const lastO = (this.pointCount - 1) * 2
+    const over = this.s - this.coastS0
     this.holder.position.set(
-      this.points[lastO] + this.finalDx * over,
+      this.coastX + this.finalDx * over,
       CAR_REST_Y,
-      this.points[lastO + 1] + this.finalDz * over,
+      this.coastZ + this.finalDz * over,
     )
     this.applyHeading(stepSeconds)
   }
@@ -325,6 +338,10 @@ export class CarController {
       this.setTangentTarget(Math.atan2(this.finalDz, this.finalDx))
     }
 
+    this.coastS0 = this.totalLength
+    this.coastX = this.points[lastO]
+    this.coastZ = this.points[lastO + 1]
+
     // Own-material fade: same pattern as the round fade in spawn.ts.
     this.material.transparent = true
     this.material.opacity = 1
@@ -336,15 +353,74 @@ export class CarController {
     this.logElapsedMs = 0
   }
 
-  /** Faded out: release GPU resources, detach from the scene graph, emit 'carFinished'. */
+  /**
+   * Careen-off risk (PLAN.md §5.5, decision §12.12): the tighter the bend and the faster the car,
+   * the more likely it flies off. Per fixed step, using the tightest radius at the car's CURRENT
+   * position (O(1), no lookahead state):
+   *   ratio = v² / (maxLateralAccel · R)      — 1.0 = at the physical grip limit.
+   * Overspeed distance accumulates while ratio > 1 and resets otherwise; risk accrues only once it
+   * exceeds careenMinSustainUnits, which protects single conditioned tremor kinks (§12.9) while
+   * genuinely drawn corners sustain long enough to qualify. Then:
+   *   P(careen this step) = 1 − e^(−careenSensitivityPerSec · (ratio − 1) · dt)
+   */
+  private careenCheck(stepSeconds: number): void {
+    if (!config.brakeForCorners) return
+    const radiusNow = Math.min(this.vertexRadius[this.seg], this.vertexRadius[this.seg + 1] ?? Infinity)
+    if (!Number.isFinite(radiusNow)) {
+      this.overspeedDist = 0
+      return
+    }
+    const ratio = (this.v * this.v) / (config.maxLateralAccel * radiusNow)
+    if (ratio <= 1) {
+      this.overspeedDist = 0
+      return
+    }
+    this.overspeedDist += this.v * stepSeconds
+    if (this.overspeedDist < config.careenMinSustainUnits) return
+    const p = 1 - Math.exp(-config.careenSensitivityPerSec * (ratio - 1) * stepSeconds)
+    if (Math.random() < p) {
+      this.enterCareened()
+    }
+  }
+
+  /**
+   * Flew off the road (careen formula, §12.12): leave the polyline and coast off along the car's
+   * current damped heading — physically toward the outside of the corner it failed to hold — while
+   * fading out (M5 placeholder; M7 replaces this with the brick-explosion crash animation).
+   */
+  private enterCareened(): void {
+    this.state = CAR_STATE.Careened
+    this.fadeElapsedMs = 0
+    this.finalDx = Math.cos(this.headingAngle)
+    this.finalDz = Math.sin(this.headingAngle)
+    this.setTangentTarget(Math.atan2(this.finalDz, this.finalDx))
+    this.coastS0 = this.s
+    this.coastX = this.holder.position.x
+    this.coastZ = this.holder.position.z
+    this.overspeedDist = 0
+
+    this.material.transparent = true
+    this.material.opacity = 1
+    this.material.needsUpdate = true
+
+    if (this.devLogEnabled) {
+      console.log(`${this.label} CAREENED OFF s=${this.s.toFixed(1)} v=${this.v.toFixed(2)}`)
+    }
+    this.logElapsedMs = 0
+  }
+
+  /** Faded out: release GPU resources, detach from the scene graph, emit the outcome event. */
   private resolve(): void {
+    const careened = this.state === CAR_STATE.Careened
     this.state = CAR_STATE.Resolved
     this.material.opacity = 0
     this.mesh.geometry.dispose()
     this.material.dispose()
     this.holder.removeFromParent()
     if (this.devLogEnabled) console.log(`${this.label} resolved`)
-    emit('carFinished')
+    // M9 counter hooks: 'carCrashed' for careen-offs (M7 replaces the coast+fade placeholder with
+    // the debris explosion; the event split is already final).
+    emit(careened ? 'carCrashed' : 'carFinished')
   }
 
   /** DEV-only, rate-limited tuning log (vLimit / target / v per car). Dead code in production. */
@@ -354,7 +430,12 @@ export class CarController {
     if (this.logElapsedMs < DEV_LOG_INTERVAL_MS) return
     this.logElapsedMs = 0
     const limit = Number.isFinite(this.lastVLimit) ? this.lastVLimit.toFixed(1) : '∞'
-    const phase = this.state === CAR_STATE.Finished ? 'FINISHED' : 'DRIVING'
+    const phase =
+      this.state === CAR_STATE.Finished
+        ? 'FINISHED'
+        : this.state === CAR_STATE.Careened
+          ? 'CAREENED'
+          : 'DRIVING'
     console.log(
       `${this.label} ${phase} s=${this.s.toFixed(1)} v=${this.v.toFixed(1)} vLimit=${limit} target=${this.lastTarget.toFixed(1)}`,
     )
