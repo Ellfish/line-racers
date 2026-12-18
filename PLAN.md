@@ -384,7 +384,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   end-of-road straight + fade; all-resolved → roads fade → full reset to `DRAW`.
   **Run & test:** complete rounds end-to-end with one car and three cars; tune speed/cornering configs live.
 
-- [ ] **M6 — Collision detection** *(small/medium)*
+- [x] **M6 — Collision detection** *(small/medium)*
   Swept pairwise segment check; time-aware (near misses pass); on detection both cars exit
   careen-style (momentum coast + spin + fade, §12.16, `carCrashed` emitted) — the same placeholder
   bend-careens use, so the whole flow is uniform until M7's debris replaces both.

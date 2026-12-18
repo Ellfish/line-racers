@@ -1,4 +1,5 @@
 import { CarController } from '../cars/carController'
+import { crossSign, segmentDistanceSq } from '../cars/collision'
 import type { CarSpawner } from '../cars/spawn'
 import { config } from '../config'
 import { conditionStroke } from '../path/condition'
@@ -35,8 +36,11 @@ const NOOP = (): void => {}
  *   SPAWN — starts once the last road build has finished: one car per road drops in, bounces and
  *           revs at the road's start (staggered, all within config.spawnStepTotalMs). Input blocked.
  *   DRIVE — M5: once all revs are finished, one CarController per car starts on the same fixed step
- *           and drives its own conditioned polyline (slot-car speed model, PLAN.md §5.5). Each car
- *           finishes straight off its road end, fading over config.endFadeDurationMs. Input blocked.
+ *           and drives its own conditioned polyline (slot-car speed model, PLAN.md §5.5). M6: each
+ *           fixed step sweeps every DRIVING car's prev → cur segment and crashes any pair whose
+ *           segment-to-segment distance is below config.collisionDistanceUnits (§5.6). Each car
+ *           finishes straight off its road end, or exits careen-style on a crash, fading over
+ *           config.endFadeDurationMs. Input blocked.
  *   FADE  — runs once EVERY car is resolved (edge case #19: the round waits for the last car):
  *           glow ribbons + road bricks + cars fade out together over config.roadFadeDurationMs,
  *           then everything is cleared and the state returns to an empty DRAW (drawing works again).
@@ -80,6 +84,19 @@ export class GameState {
   private idleElapsedMs = 0
   private firstMoveNotified = false
 
+  // M6 collision detection scratch, sized config.maxLines in the constructor — zero allocations
+  // per fixed step (PLAN.md §5.6: ≤3 cars ⇒ ≤3 pairs).
+  private readonly segPrevX: Float64Array
+  private readonly segPrevZ: Float64Array
+  private readonly segCurX: Float64Array
+  private readonly segCurZ: Float64Array
+  private readonly segDrivingBefore: Uint8Array
+  private readonly segActive: Uint8Array
+  private readonly pairA: Int32Array
+  private readonly pairB: Int32Array
+  private readonly pairSideA: Int8Array
+  private readonly pairSideB: Int8Array
+
   constructor(
     glow: LineGlow,
     pool: VoxelPool,
@@ -90,6 +107,17 @@ export class GameState {
     this.roads = new RoadBuilder(pool)
     this.cars = cars
     this.callbacks = callbacks
+    const capacity = Math.max(1, config.maxLines)
+    this.segPrevX = new Float64Array(capacity)
+    this.segPrevZ = new Float64Array(capacity)
+    this.segCurX = new Float64Array(capacity)
+    this.segCurZ = new Float64Array(capacity)
+    this.segDrivingBefore = new Uint8Array(capacity)
+    this.segActive = new Uint8Array(capacity)
+    this.pairA = new Int32Array(capacity * capacity)
+    this.pairB = new Int32Array(capacity * capacity)
+    this.pairSideA = new Int8Array(capacity * capacity)
+    this.pairSideB = new Int8Array(capacity * capacity)
   }
 
   /** Valid completed (conditioned) strokes of the current round, in draw order. */
@@ -209,12 +237,25 @@ export class GameState {
     }
 
     if (this.phase === 'DRIVE') {
+      const controllers = this.controllers
+      const count = controllers.length
+      // M6: snapshot every controller's position BEFORE advancing; the post-step positions close
+      // each car's swept segment for this fixed step (PLAN.md §5.6). Only DRIVING cars can
+      // participate, so non-driving cars are flagged out before they move (edge #18).
+      for (let i = 0; i < count; i++) {
+        const controller = controllers[i]
+        this.segPrevX[i] = controller.positionX
+        this.segPrevZ[i] = controller.positionZ
+        this.segDrivingBefore[i] = controller.isDriving ? 1 : 0
+      }
       let allResolved = true
-      for (let i = 0; i < this.controllers.length; i++) {
-        const controller = this.controllers[i]
+      for (let i = 0; i < count; i++) {
+        const controller = controllers[i]
         controller.update(stepSeconds)
         if (!controller.resolved) allResolved = false
       }
+      // M6: swept segment-to-segment pair check; colliding pairs exit careen-style (both cars).
+      this.resolveCollisions(count)
       // Edge case #19: the round waits for the last car to finish (or crash, from M7) and fade.
       if (!allResolved) return
       // Every car resolved: round-end fade — glow + road bricks fade out together over
@@ -229,6 +270,87 @@ export class GameState {
     // FADE: once every fade has finished, clear roads/cars/strokes and return to an empty DRAW.
     if (this.roads.fadeComplete && this.cars.fadeComplete) {
       this.resetRound()
+    }
+  }
+
+  /**
+   * Car-vs-car collision detection for the current fixed step (M6, PLAN.md §5.6, §10 #15, #16,
+   * #18). Each active car carries its swept segment prev → cur for this step; any pair whose
+   * segment-to-segment distance is below config.collisionDistanceUnits crashes both cars.
+   *   - Time-aware by construction: cars crossing the same point on different steps never share
+   *     a step's segments, so near misses pass cleanly (edge #15).
+   *   - A car that was not DRIVING before the step, or careened/finished/resolved during it, is
+   *     inactive — parked/dropping/faded cars never collide (edge #18, no double-trigger).
+   *   - All pairs are evaluated before any crash is applied, so a 3-car meeting crashes all three
+   *     (edge #16); at apply time a car already crashed by an earlier pair is skipped.
+   * Scalar math only, using the preallocated scratch arrays — zero per-step allocations.
+   */
+  private resolveCollisions(count: number): void {
+    const controllers = this.controllers
+    for (let i = 0; i < count; i++) {
+      const controller = controllers[i]
+      if (this.segDrivingBefore[i] === 1 && controller.isDriving) {
+        this.segCurX[i] = controller.positionX
+        this.segCurZ[i] = controller.positionZ
+        this.segActive[i] = 1
+      } else {
+        this.segActive[i] = 0
+      }
+    }
+
+    const thresholdSq = config.collisionDistanceUnits * config.collisionDistanceUnits
+    let pairCount = 0
+    for (let i = 0; i < count - 1; i++) {
+      if (this.segActive[i] === 0) continue
+      for (let j = i + 1; j < count; j++) {
+        if (this.segActive[j] === 0) continue
+        const d2 = segmentDistanceSq(
+          this.segPrevX[i],
+          this.segPrevZ[i],
+          this.segCurX[i],
+          this.segCurZ[i],
+          this.segPrevX[j],
+          this.segPrevZ[j],
+          this.segCurX[j],
+          this.segCurZ[j],
+        )
+        if (d2 >= thresholdSq) continue
+
+        // Partner side per car: sign of cross(this step direction, this centre → partner centre),
+        // taken at the swept-segment midpoints (doubled offsets — sign unchanged).
+        const dirIx = this.segCurX[i] - this.segPrevX[i]
+        const dirIz = this.segCurZ[i] - this.segPrevZ[i]
+        const dirJx = this.segCurX[j] - this.segPrevX[j]
+        const dirJz = this.segCurZ[j] - this.segPrevZ[j]
+        const relX =
+          this.segCurX[j] + this.segPrevX[j] - (this.segCurX[i] + this.segPrevX[i])
+        const relZ =
+          this.segCurZ[j] + this.segPrevZ[j] - (this.segCurZ[i] + this.segPrevZ[i])
+        let sideI = crossSign(dirIx, dirIz, relX, relZ)
+        let sideJ = crossSign(dirJx, dirJz, -relX, -relZ)
+        // Collinear / dead-ahead partner: spin them apart instead of both the same way.
+        if (sideI === 0 && sideJ === 0) {
+          sideI = 1
+          sideJ = -1
+        } else if (sideI === 0) {
+          sideI = -sideJ
+        } else if (sideJ === 0) {
+          sideJ = -sideI
+        }
+
+        this.pairA[pairCount] = i
+        this.pairB[pairCount] = j
+        this.pairSideA[pairCount] = sideI
+        this.pairSideB[pairCount] = sideJ
+        pairCount++
+      }
+    }
+
+    for (let p = 0; p < pairCount; p++) {
+      const ci = controllers[this.pairA[p]]
+      const cj = controllers[this.pairB[p]]
+      if (ci.isDriving) ci.crashFromCollision(this.pairSideA[p])
+      if (cj.isDriving) cj.crashFromCollision(this.pairSideB[p])
     }
   }
 

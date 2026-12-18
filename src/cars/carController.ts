@@ -46,6 +46,10 @@ import { CAR_REST_Y, type SpawnedCarHandle } from './spawn'
  *     material disposed, holder detached from the scene graph, resolved = true and the
  *     'carFinished' event is emitted.
  *
+ * M6 adds the car-vs-car collision exit: crashFromCollision(partnerSideSign) reuses the same
+ * coast + spin + fade placeholder, but spins away from the partner. Detection runs in the state
+ * machine (src/core/state.ts) before controllers advance each fixed step (PLAN.md §5.6).
+ *
  * Fixed-step only: the state machine calls update() once per 60 Hz simulation step. update() does
  * not allocate — only preallocated arrays (cumulative lengths, per-sample turn radii) and scalars.
  * A DEV-only, rate-limited console log reports vLimit/target/v for tuning (none in production).
@@ -197,6 +201,21 @@ export class CarController {
   /** Current arc-length position along its own road (for tests). */
   get distanceAlongRoad(): number {
     return this.s
+  }
+
+  /** True while DRIVING — the only substate that participates in car-vs-car collision (M6). */
+  get isDriving(): boolean {
+    return this.state === CAR_STATE.Driving
+  }
+
+  /** World x of the car's centre (M6 swept-segment collision detection). */
+  get positionX(): number {
+    return this.holder.position.x
+  }
+
+  /** World z of the car's centre (M6 swept-segment collision detection). */
+  get positionZ(): number {
+    return this.holder.position.z
   }
 
   /** Advance one fixed simulation step (dt = stepSeconds). Allocation-free hot path. */
@@ -371,6 +390,19 @@ export class CarController {
   }
 
   /**
+   * Car-vs-car collision exit (M6, PLAN.md §5.6): same coast + spin + fade placeholder as
+   * enterCareened(), but the spin runs AWAY from the partner. `partnerSideSign` is the side of
+   * the partner relative to this car's step direction (sign of cross(dir, partner − this), ±1),
+   * so the spin direction is its opposite. Momentum stays this car's own segment tangent. The
+   * resolve path already emits 'carCrashed'. No-op unless still DRIVING, so a car that already
+   * crashed/exited this step is never triggered twice (edge #16).
+   */
+  crashFromCollision(partnerSideSign: number): void {
+    if (this.state !== CAR_STATE.Driving) return
+    this.enterCareened(partnerSideSign > 0 ? -1 : 1, 'CRASHED (collision)')
+  }
+
+  /**
    * Careen-off risk (PLAN.md §5.5, decision §12.12): the tighter the bend and the faster the car,
    * the more likely it flies off. Per fixed step, using the tightest radius at the car's CURRENT
    * position (O(1), no lookahead state):
@@ -398,17 +430,18 @@ export class CarController {
     if (this.overspeedDist < config.careenMinSustainUnits) return
     const p = 1 - Math.exp(-config.careenSensitivityPerSec * (ratio - 1) * stepSeconds)
     if (Math.random() < p) {
-      this.enterCareened()
+      this.enterCareened(this.turnDirectionAt(this.seg), 'CAREENED OFF')
     }
   }
 
   /**
-   * Flew off the road (careen formula, §12.12): slide off along the MOMENTUM direction — the
-   * segment tangent the position was following, not the lagged heading — while spinning out into
-   * the corner's turn direction (asymptotic ≤ careenMaxSpinRad, §12.16), fading as it goes.
-   * (M5 placeholder; M7 replaces the fade with the brick-explosion crash animation.)
+   * Flew off the road (careen formula, §12.12) or collided with another car (M6, §5.6): slide off
+   * along the MOMENTUM direction — the segment tangent the position was following, not the lagged
+   * heading — while spinning out in `spinDir` (the corner's turn direction, or away from the
+   * collision partner) asymptotically ≤ careenMaxSpinRad (§12.16), fading as it goes.
+   * (Placeholder consequence: M7 replaces the fade with the brick-explosion crash animation.)
    */
-  private enterCareened(): void {
+  private enterCareened(spinDir: number, cue: string): void {
     this.state = CAR_STATE.Careened
     this.fadeElapsedMs = 0
     // Momentum (§12.16): the car's position was following the polyline, so its velocity at the
@@ -417,7 +450,7 @@ export class CarController {
     this.finalDx = Math.cos(this.tangentAngle)
     this.finalDz = Math.sin(this.tangentAngle)
     this.setTangentTarget(this.tangentAngle)
-    this.careenSpinDir = this.turnDirectionAt(this.seg)
+    this.careenSpinDir = spinDir
     this.careenSpinElapsedMs = 0
     this.coastS0 = this.s
     this.coastX = this.holder.position.x
@@ -429,7 +462,7 @@ export class CarController {
     this.material.needsUpdate = true
 
     if (this.devLogEnabled) {
-      console.log(`${this.label} CAREENED OFF s=${this.s.toFixed(1)} v=${this.v.toFixed(2)}`)
+      console.log(`${this.label} ${cue} s=${this.s.toFixed(1)} v=${this.v.toFixed(2)}`)
     }
     this.logElapsedMs = 0
   }

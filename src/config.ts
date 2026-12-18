@@ -1,7 +1,7 @@
 /**
  * Every tunable in one place (PLAN.md §6). Tune the game by editing numbers here, never logic.
  * Milestones M0 ("Stage & shell"), M1 ("Voxel engine"), M2 ("Draw glowing lines"), M3 ("Roads"),
- * M4 ("Cars appear") and M5 ("Drive & the full solo loop").
+ * M4 ("Cars appear"), M5 ("Drive & the full solo loop") and M6 ("Collision detection").
  */
 export const config = {
   /** Capacity of the dynamic instanced voxel pool (src/render/voxelRenderer.ts).
@@ -175,6 +175,9 @@ export const config = {
    *  false = no braking at all — pure flat-out. Either way the CAREEN formula is active:
    *  corners taken too fast still fly off (see careenSensitivityPerSec). */
   brakeForCorners: true,
+  /** Car-vs-car collision distance (centre-to-centre, world units): cars are 5 wide including
+   *  tyres, so swept segments closer than this crash both cars (PLAN.md §5.6, M6). */
+  collisionDistanceUnits: 4.5,
 
   /** Live paint-brush ribbon shader tunables (ART.md §5). Hue/rainbow is computed in-shader. */
   brushGlow: {
