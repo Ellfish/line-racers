@@ -97,6 +97,9 @@ export const config = {
   roadStampStepUnits: 0.4,
   /** Sub-voxel curb lattice (world units); 1.0 reverts to full-brick edges (ART.md §1). */
   roadEdgeSubvoxelUnits: 0.5,
+  /** Finish line (§12.18): length of the black/white checker band at each road's end (world
+   *  units); 0 disables. The band spans the full road width, replacing curbs and dashes. */
+  finishLineLengthUnits: 2,
   /** Path conditioning forgiveness: arc-length Gaussian smoothing window (world units). */
   strokeSmoothWindowUnits: 3,
   /** Path conditioning forgiveness: minimum turn radius floor (world units); tighter turns are
@@ -198,13 +201,13 @@ export const config = {
   /** Hard cap on live debris bricks across all crashes of the round (3 cars × 146 = 438 ≤ 512). */
   debrisBrickBudget: 512,
   /** Fraction of the car's velocity inherited by each of its bricks at the crash moment. */
-  debrisInheritFactor: 0.55,
+  debrisInheritFactor: 0.75,
   /** Base radial burst speed (u/s) away from the crash point, ±30% random per brick. */
   debrisRadialImpulse: 10,
   /** Upward launch speed (u/s) given to every brick at the crash moment. */
-  debrisUpImpulse: 6,
+  debrisUpImpulse: 7,
   /** Downward acceleration on debris bricks (u/s²) — gamey-heavy snappy tumble. */
-  debrisGravity: 60,
+  debrisGravity: 50,
   /** Fraction of vertical impact speed returned on each ground bounce (0..1). */
   debrisRestitution: 0.35,
   /** Maximum initial spin rate (rad/s) about each brick's random fixed spin axis. */

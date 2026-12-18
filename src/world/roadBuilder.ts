@@ -197,6 +197,33 @@ export class RoadBuilder {
       pnz = tx
     }
 
+    /** Claim a full cell: evict any curb sub-bricks inside its footprint (live or planned). */
+    const evictCurbBricksInCell = (cx: number, cz: number, ownerRoad: number): void => {
+      const sx0 = cx * edgeSubdiv
+      const sz0 = cz * edgeSubdiv
+      for (let ix = 0; ix < edgeSubdiv; ix++) {
+        const sx = sx0 + ix
+        for (let iz = 0; iz < edgeSubdiv; iz++) {
+          const subKey = `${sx},${sz0 + iz}`
+          const entry = this.curbDedupe.get(subKey)
+          if (entry === undefined) continue
+          this.curbDedupe.delete(subKey)
+          if (entry >= 0) {
+            this.pool.remove(entry)
+          } else {
+            const token = -entry - 1
+            const owner = Math.floor(token / PLAN_STRIDE)
+            const idx = token - owner * PLAN_STRIDE
+            if (owner === ownerRoad) {
+              kind[idx] = BRICK_CANCELLED
+            } else {
+              this.roads[owner].kind[idx] = BRICK_CANCELLED
+            }
+          }
+        }
+      }
+    }
+
     /** Stamp the full-cell row at `arc` (interior only when sub-voxel edges are enabled). */
     const stampFullRowAt = (arc: number): void => {
       locate(arc)
@@ -219,29 +246,7 @@ export class RoadBuilder {
 
         if (useSubvoxelEdges) {
           // Interior claims this full cell: evict any curb sub-bricks inside its footprint.
-          const sx0 = cx * edgeSubdiv
-          const sz0 = cz * edgeSubdiv
-          for (let ix = 0; ix < edgeSubdiv; ix++) {
-            const sx = sx0 + ix
-            for (let iz = 0; iz < edgeSubdiv; iz++) {
-              const subKey = `${sx},${sz0 + iz}`
-              const entry = this.curbDedupe.get(subKey)
-              if (entry === undefined) continue
-              this.curbDedupe.delete(subKey)
-              if (entry >= 0) {
-                this.pool.remove(entry)
-              } else {
-                const token = -entry - 1
-                const owner = Math.floor(token / PLAN_STRIDE)
-                const idx = token - owner * PLAN_STRIDE
-                if (owner === roadIndex) {
-                  kind[idx] = BRICK_CANCELLED
-                } else {
-                  this.roads[owner].kind[idx] = BRICK_CANCELLED
-                }
-              }
-            }
-          }
+          evictCurbBricksInCell(cx, cz, roadIndex)
         }
 
         let color: PaletteId
@@ -296,33 +301,73 @@ export class RoadBuilder {
       }
     }
 
+    /**
+     * Finish-line row (§12.18, ART.md §1): full-width checker band spanning offsets
+     * −halfLeft..halfRight — palette black/white by world-cell parity (a proper grid checker).
+     * Curbs and dashes do not run here; existing curb sub-bricks in a claimed cell are evicted.
+     */
+    const stampFinishRowAt = (arc: number): void => {
+      locate(arc)
+      const x = px
+      const z = pz
+      const nx = pnx
+      const nz = pnz
+      for (let offset = -halfLeft; offset <= halfRight; offset++) {
+        const cx = Math.floor(x + nx * offset)
+        const cz = Math.floor(z + nz * offset)
+        const key = `${cx},${cz}`
+        if (this.dedupe.has(key)) continue
+        this.dedupe.set(key, roadIndex)
+        if (useSubvoxelEdges) evictCurbBricksInCell(cx, cz, roadIndex)
+
+        const color: PaletteId = ((cx + cz) & 1) === 0 ? 'white' : 'black'
+        cellX.push(cx)
+        cellZ.push(cz)
+        colors.push(color)
+        appearArc.push(arc)
+        kind.push(BRICK_FULL)
+        subKeys.push(NO_SUB_KEY)
+      }
+    }
+
+    // Finish line (§12.18): the last config.finishLineLengthUnits of the road is the checker
+    // band; curbs and dashes stop where it begins. finishStart = Infinity disables it.
+    const finishEnabled = config.finishLineLengthUnits > EPSILON
+    const finishStart = finishEnabled
+      ? Math.max(0, length - config.finishLineLengthUnits)
+      : Infinity
+    const stampRowAt = (arc: number): void => {
+      if (arc >= finishStart - EPSILON) stampFinishRowAt(arc)
+      else stampFullRowAt(arc)
+    }
+
     // Interleave full-cell rows (stampStep) and curb samples (q/2) in nondecreasing arc order
     // so the per-road arrays pave with the existing frontier sweep.
     let arc = 0
     if (useSubvoxelEdges) {
       let curbArc = 0
       while (arc < length - EPSILON) {
-        while (curbArc <= arc) {
+        while (curbArc <= arc && curbArc < finishStart) {
           stampCurbAt(curbArc)
           curbArc += curbStep
         }
-        stampFullRowAt(arc)
+        stampRowAt(arc)
         arc += stampStep
       }
-      while (curbArc < length - EPSILON) {
+      while (curbArc < length - EPSILON && curbArc < finishStart) {
         stampCurbAt(curbArc)
         curbArc += curbStep
       }
-      // Always include the exact end point for both layers (covers the last row / edge).
-      stampFullRowAt(length)
-      stampCurbAt(length)
+      // Always include the exact end point (covers the last row / edge; curbs skip the finish).
+      stampRowAt(length)
+      if (finishStart > length) stampCurbAt(length)
     } else {
       while (arc < length - EPSILON) {
-        stampFullRowAt(arc)
+        stampRowAt(arc)
         arc += stampStep
       }
       // Always include the exact end point so the last cell row is covered.
-      stampFullRowAt(length)
+      stampRowAt(length)
     }
 
     const cellCount = cellX.length
