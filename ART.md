@@ -101,8 +101,10 @@ rainbow colours". No rainbow in the interior.
   palette entry.
 - Additive blending, soft final ~10% width cutoff at the mesh boundary (the outline band never
   hard-clips), subtle travelling brightness pulse.
-- One mesh / one material for all strokes (1 draw call); painted tapered caps (below) scale with
-  the width.
+- One mesh / one material for all strokes (1 draw call); **round caps** at both stroke ends —
+  the width follows a semicircular profile over `brushGlow.taperUnits` (the cap radius, default
+  half the brush width) of remaining arc, reaching 0 exactly at the tip; caps render solid
+  (no tip dimming).
 - Phase 2 shipped a simple version (white core + rainbow fill); Phase 3 v2 is the design above.
 
 ## 6. Vignette

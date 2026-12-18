@@ -284,11 +284,11 @@ export const config = {
   brushGlow: {
     /** Ribbon height above the ground surface (y = 0) — slightly above ground, no z-fighting. */
     heightUnits: 0.06,
-    /** Painted-cap taper (M8, ART.md §5 "full brush feel"): arc length over which each stroke end
-     *  tapers to a point, brightness easing with it. 0 restores the hard rectangular ends. */
-    taperUnits: 5,
-    /** Glow brightness multiplier at the very tip of a tapered cap (1.0 = no tip dimming). */
-    taperBrightness: 0.55,
+    /** Round-cap radius (arc length, world units) at each stroke end: the width follows a
+     *  semicircular profile over this arc, reaching 0 exactly at the tip — a brush stroke has
+     *  round caps, no needle (default half the brush width = a true semicircular end).
+     *  0 restores the hard rectangular ends. */
+    taperUnits: 2.75,
 
     // --- white brush body (the stroke's fill) -----------------------------------------------
     /** White body is solid out to this fraction of the half-width. */
