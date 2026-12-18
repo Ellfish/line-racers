@@ -13,15 +13,34 @@ export const CAR_REGISTRY: Record<string, CarModel> = {
   'rally-car': RALLY_CAR,
 }
 
-/** Car ids eligible for the appear step, in pick order (ART.md §8: cycles per road in draw order). */
+/** Car ids eligible for the appear step (ART.md §8; dealt per road from a per-round shuffle). */
 const V1_CAR_IDS: readonly string[] = [STOCK_CAR.id, FORMULA_ONE.id, RALLY_CAR.id]
 
+/** Per-round deal order — reshuffled at every round start (§12.21). */
+let roundOrder: string[] = [...V1_CAR_IDS]
+
 /**
- * Pick the car model for a road (0-based, draw order): cycles stock-car → formula-one → rally-car
- * so a full three-road round shows all three cars (ART.md §8).
+ * Shuffle the car deal order for the coming round (Fisher–Yates; §12.21). The state machine calls
+ * this once at every round start, so the blue car isn't always first: a full three-road round
+ * still shows all three cars, in a random lane order.
+ */
+export function shuffleCarOrder(): void {
+  const order = [...V1_CAR_IDS]
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    const swap = order[i]
+    order[i] = order[j]
+    order[j] = swap
+  }
+  roundOrder = order
+}
+
+/**
+ * Pick the car model for a road (0-based, draw order) from the current per-round shuffle —
+ * a full three-road round shows all three cars, never in a fixed lane order (§12.21).
  */
 export function pickCarModel(roadIndex: number): CarModel {
-  const count = V1_CAR_IDS.length
+  const count = roundOrder.length
   const index = ((roadIndex % count) + count) % count
-  return CAR_REGISTRY[V1_CAR_IDS[index]]
+  return CAR_REGISTRY[roundOrder[index]]
 }

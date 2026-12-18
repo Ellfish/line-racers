@@ -197,11 +197,11 @@ frame-dependent factors.
 - A car type = one data file in the ASCII-layer format of [`ART.md`](./ART.md) (legend + layers,
   optional physics overrides, display name). Registered in `cars/registry.ts`. **Adding a future car
   type = adding a data file, zero engine changes.**
-- v1 ships THREE car types (§12.20, ART.md §8), cycled per road by the registry: `stock-car`
-  (racing-blue NASCAR silhouette — recoloured from red, which blended with the curb red), a
-  papaya `formula-one` (open-wheel: wide front wing, raised narrow nose, exposed wheels, double
-  rear wing), and a leaf-green `rally-car` (tall cabin, white roof + scoop, nose light lamps,
-  mudflaps). **No eyes, no facial features** — the McQueen archetype stays dropped (§12.8).
+- v1 ships THREE car types (§12.20/§12.21, ART.md §8), dealt to roads from a per-round shuffle:
+  `stock-car` (racing-blue NASCAR silhouette — recoloured from red, which blended with the curb
+  red), a papaya `formula-one` (open-wheel: wide front wing, raised narrow nose, exposed wheels,
+  double rear wing), and a leaf-green `rally-car` (tall cabin, white roof + scoop, nose light
+  lamps, mudflaps). **No eyes, no facial features** — the McQueen archetype stays dropped (§12.8).
 - Bricks build into one merged vertex-coloured geometry (1 draw call per car). Brick positions map 1:1 to
   debris spawn points for crashes.
 - **Appear animation** (all inside `spawnStepTotalMs` ≈ 2s): each car drops from `carDropHeightUnits`
@@ -502,6 +502,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 18 | Finish lines | **Added (user); refined.** The last 2 units of every road stamp as a black/white checker band (`black` + `white` by world-cell parity) across the road's INTERIOR — between the curbs, like a painted finish line. First cut spanned the full width incl. curb columns, which let single cubes poke past the true edge on diagonals; the interior-only band fixes that by construction. Dashes stop at the band; curbs continue alongside; paves in with the sweep. `finishLineLengthUnits` tunes it, 0 disables. |
 | 19 | Centre dashes | **Off by default (user).** The dotted centreline is now optional — `centreDashEnabled: false`; the centre column stamps as plain asphalt parity. Toggleable at runtime in the dev settings menu (`centre dashes`). |
 | 20 | Car roster | **Three types + recolour (user).** The stock car's red blended with the track's curb red → recoloured racing blue (`racingBlue` #2e6fdf + `racingBlueDark` #1c4a9e) and renamed red-racer → stock-car. Two new types designed: `formula-one` (papaya #ff7d2e / #c6581a — open-wheel: wide front wing with endplates, raised narrow nose, exposed 3-long wheels, double rear wing, yellow helmet, 123 bricks) and `rally-car` (leafGreen + `rallyGreenDark` #39762f — boxy hatch: mudflaps, W-Y-W door panels, three nose light lamps, tall glass cabin, white roof with scoop + whip antenna, 126 bricks). Registry cycles stock → formula-one → rally per road; debris worst case 395 ≤ 512. |
+| 21 | Car deal order | **Randomised (user).** The three cars are dealt to the roads from a per-round Fisher–Yates shuffle at every round start (`shuffleCarOrder()` in the registry) — the blue car isn't always first, but a full three-road round still shows all three cars. No config keys; pure behaviour. |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
 

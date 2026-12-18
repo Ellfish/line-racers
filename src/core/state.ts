@@ -1,5 +1,6 @@
 import { CarController } from '../cars/carController'
 import { crossSign, segmentDistanceSq } from '../cars/collision'
+import { shuffleCarOrder } from '../cars/registry'
 import type { BurnoutSmoke } from '../cars/burnout'
 import type { CarSpawner } from '../cars/spawn'
 import { config } from '../config'
@@ -216,6 +217,8 @@ export class GameState {
       if (this.roads.allBuildsFinished) {
         this.spawnPending = false
         this.phase = 'SPAWN'
+        // §12.21: reshuffle the car deal every round — the blue car isn't always first.
+        shuffleCarOrder()
         this.cars.spawn(this.strokes)
       }
       return

@@ -130,7 +130,8 @@ rainbow colours". No rainbow in the interior.
 All cars share the 16 (x, forward) × 8 (y, up) × 8 (z, width) canvas, the (8, 0, 4.5) anchor, the
 ≤160-brick cap, and the orientation rule: forward = **+x = the RIGHT end of each row string** (nose
 at high x, tail at low x). Rows are z 0→7 (top→bottom); each row is x 0→15 (left→right = rear→front).
-The registry cycles per road in draw order: **stock-car → formula-one → rally-car**. No eyes or
+The registry deals the cars to roads from a **per-round shuffle** (§12.21) — every full
+three-road round shows all three, in a different lane order each time. No eyes or
 facial features anywhere (§12.8). Debris worst case: 146 + 123 + 126 = 395 ≤ 512 ✓.
 
 ### 8.1 `stock-car` (146 bricks) — NASCAR silhouette, recoloured
@@ -348,9 +349,10 @@ y=5 — whip antenna (K at x4)
 
 ### Registry order
 
-`pickCarModel(roadIndex)` cycles `stock-car` → `formula-one` → `rally-car` in draw order — a
-full three-road round shows all three cars. Every model asserts its brick count in the shared
-dev check (146 / 123 / 126).
+`pickCarModel(roadIndex)` deals the cars to roads from a **per-round Fisher–Yates shuffle**
+(`shuffleCarOrder()`, called by the state machine at every round start, §12.21) — a full
+three-road round always shows all three cars, never in a fixed lane order. Every model asserts
+its brick count in the shared dev check (146 / 123 / 126).
 
 ## 9. Recipe: adding a future car type
 
