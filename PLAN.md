@@ -167,6 +167,10 @@ frame-dependent factors.
 - Walk the polyline; for each step stamp a **width-`roadWidthVoxels` row of grid cells** centred on the path
   (cells deduped in a `Map` so crossing/self-overlapping roads don't double-build or z-fight; a per-road
   micro y-offset handles any visual overlap).
+- **Edge detail (smooth look):** each curb band rasterizes on a `roadEdgeSubvoxelUnits` (0.5)
+  sub-lattice of 0.5 × 0.5 × 1 bricks following the true edge line — halving stair-stepping on
+  diagonals and curves while the interior stays full 1 × 1 bricks. At crossings an interior cell
+  supersedes curb sub-bricks inside it (a proper junction: asphalt runs through, curbs break).
 - Cell colouring rules: outermost column each side = **alternating red/white curb bricks** (by arc length);
   centre column = **dashed white line** (on/off by arc-length pattern); interior = two dark asphalt shades
   (checker-ish for texture).
@@ -269,6 +273,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | `curbPatternUnits` | `4` | red/white curb alternation length |
 | `dashPatternUnits` | `3 on / 3 off` | centre dash pattern |
 | `roadStampStepUnits` | `0.4` | stamping sub-step; no outer-curb gaps at the radius floor |
+| `roadEdgeSubvoxelUnits` | `0.5` | curb-band sub-voxel size; 1.0 reverts to full-brick edges |
 | `strokeMinLengthUnits` | `14` | shorter strokes discarded |
 | `strokeMaxLengthUnits` | `1000` | longer strokes truncated |
 | `strokeSampleStepUnits` | `1.0` | polyline resample resolution |
@@ -435,6 +440,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 7 | Score counters (future M9) | **As proposed** — small translucent counters: top-left "made it", top-right "crashed". |
 | 8 | Car character design | **Dropped.** No eyes or facial features — the McQueen-inspired archetype was cut after the first visual review; `red-racer` is now a toy-like NASCAR-style stock car, same red palette, slightly more bricks (128 → 146, ART.md §8). |
 | 9 | Road forgiveness | **Required for young players.** Jerky input must never create punishing roads: every stroke is conditioned (arc-length smoothing + minimum-turn-radius floor, §5.1) so tremor can't build crash-traps. Deliberately drawn sharp turns must survive conditioning so high-speed crashes remain possible. The game is being designed for a 5-year-old learning the mouse. |
+| 10 | Road edge smoothness | **Sub-voxel curbs.** Full-brick edges looked too jagged; each curb band now rasterizes at 0.5 sub-voxel resolution following the true edge line while interiors stay 1×1 (ART.md §1, PLAN.md §5.3). Config-revertible (`roadEdgeSubvoxelUnits`). |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
 
