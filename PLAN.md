@@ -385,9 +385,12 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   **Run & test:** complete rounds end-to-end with one car and three cars; tune speed/cornering configs live.
 
 - [ ] **M6 — Collision detection** *(small/medium)*
-  Swept pairwise segment check; time-aware (near misses pass); on detection a *placeholder* crash
-  (car stops + flashes) so the whole flow works before real debris.
-  **Run & test:** crossing lines → flash exactly when cars are simultaneously close; offset timing = no crash.
+  Swept pairwise segment check; time-aware (near misses pass); on detection both cars exit
+  careen-style (momentum coast + spin + fade, §12.16, `carCrashed` emitted) — the same placeholder
+  bend-careens use, so the whole flow is uniform until M7's debris replaces both.
+  **Run & test:** crossing lines with near-simultaneous arrivals → both cars fly apart at the meeting
+  point; offset timing (near miss) → no crash; three cars through one point → all three; rear-ending on
+  the same road → crash within `collisionDistanceUnits`.
 
 - [ ] **M7 — Crash & debris — the money shot** *(large)*
   Debris pool + impulses + tumble + 3s/0.3s fade; multi-car pile-ups; the bend careen trigger is
