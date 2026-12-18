@@ -115,9 +115,11 @@ export const config = {
 
   // --- Gameplay: cars appear (M4, PLAN.md §4, §5.4, §6) --------------------------------------
 
-  /** Whole "cars appear" step budget (ms): the last car finishes revving within it (PLAN.md §6).
-   *  Per-car start stagger = (spawnStepTotalMs − carDropDurationMs − carRevDurationMs) / (cars − 1). */
+  /** Whole "cars appear" step budget (ms): the last car finishes revving within it (PLAN.md §6). */
   spawnStepTotalMs: 2000,
+  /** Delay between each car's drop start (ms); 0 = all cars drop together (the shipped default),
+   *  ~450 restores the old turn-taking stagger (last car still finishes within spawnStepTotalMs). */
+  carSpawnStaggerMs: 0,
   /** Height above the road surface a car drops in from (world units). */
   carDropHeightUnits: 40,
   /** DROPPING duration per car (ms): fall + landing squash-bounce. */

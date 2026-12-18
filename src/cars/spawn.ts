@@ -22,10 +22,9 @@ import { pickCarModel } from './registry'
  *     → IDLE (parked at the spawn point; the M5 CarController takes over from here and drives).
  *     The spawner exposes each car's holder/mesh/material/stroke via spawnedCars.
  *
- * Timing (all from config, so the LAST car finishes revving within spawnStepTotalMs):
- *   lastStart = spawnStepTotalMs − carDropDurationMs − carRevDurationMs
- *   stagger   = lastStart / max(1, carCount − 1)
- *   start(i)  = i · stagger            (first car always at 0)
+ * Timing (all from config): each car starts at i · carSpawnStaggerMs (0 = all drop together,
+ * the shipped default; ~450 restores the old turn-taking feel — the last car then still finishes
+ * revving within spawnStepTotalMs).
  *
  * The holder node carries world position + yaw only; the mesh child carries the local animation
  * (roll about local x, pitch about local z, scale), so the animation axes stay aligned with the
@@ -115,11 +114,6 @@ export class CarSpawner {
     this.fallMs = Math.max(config.carDropDurationMs - config.carDropBounceMs, EPSILON_MS)
 
     const count = strokes.length
-    const lastStartMs = Math.max(
-      0,
-      config.spawnStepTotalMs - config.carDropDurationMs - config.carRevDurationMs,
-    )
-    const staggerMs = lastStartMs / Math.max(1, count - 1)
 
     for (let i = 0; i < count; i++) {
       const stroke = strokes[i]
@@ -149,7 +143,7 @@ export class CarSpawner {
       holder.add(mesh)
       this.root.add(holder)
 
-      const startMs = i * staggerMs
+      const startMs = i * config.carSpawnStaggerMs
       this.cars.push({
         holder,
         mesh,
