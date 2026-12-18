@@ -223,9 +223,10 @@ CAREEN RISK — per step while driving (§12.12):
 - The sustain gate (`careenMinSustainUnits`) protects single conditioned tremor kinks (§12.9) while
   genuinely drawn corners sustain long enough to be risky.
 - Quick accel to `maxSpeed`, hold — every constant in `config.ts` for easy refinement.
-- M5 consequence of careening: slide off along the momentum tangent while spinning out into the
-  corner's turn direction (asymptotic ≤ `careenMaxSpinRad` ≈ 120°, damped; §12.16), then fade
-  (placeholder). M7 replaces it with the brick-explosion crash animation.
+- Bend-careen consequence (§12.17): slide off along the momentum tangent while spinning out into
+  the corner's turn direction (asymptotic ≤ `careenMaxSpinRad` ≈ 120°, damped; §12.16), following
+  the surface height (road top over road cells, ground elsewhere — like resting debris bricks),
+  then fade. Collisions and debris hits (§5.7) are the explosive deaths.
 
 ### 5.6 Car–car collision detection
 
@@ -239,13 +240,16 @@ CAREEN RISK — per step while driving (§12.12):
 ### 5.7 Crash → debris physics & fade
 
 - On crash: car mesh hides instantly; its bricks spawn as **debris** in a preallocated instanced pool
-  (no allocations at runtime, hard budget `debrisBrickBudget`).
+  (no allocations at runtime, hard budget `debrisBrickBudget`). **Debris is an obstacle (§12.17):** a
+  DRIVING car that comes within `debrisCollisionDistanceUnits` of a live brick explodes at it —
+  pile-ups cascade, and a following car plowing into a settled pile detonates too.
 - Each brick: `velocity = carVelocity · debrisInheritFactor + radial impulse from the crash point + upward bias`,
   plus random angular velocity. Integration: gravity, ground-plane bounce with restitution, ground friction,
   spin damping. **Bricks never collide with each other** — the cheap trick that keeps 400 tumbling bricks at 60fps.
 - Timeline: bricks tumble for `crashFadeDelayMs` (3s), then all fade over `fadeOutDurationMs` (0.3s) and return to the pool.
 - Multi-car pile-up: one shared pool, one fade timer started at the *last* crash in the group.
-- Bend-overspeed crashes (5.5) trigger this same system.
+- Bend careens (§5.5) do NOT explode: the car slides off with its momentum (§12.16/§12.17). The
+  explosive deaths are car-vs-car collisions (§5.6) and **cars driving into live debris (§12.17)**.
 - Emits `carCrashed` / `carFinished` events — the hooks the future counters feature will subscribe to.
 
 ### 5.8 End of road, resolve & reset
@@ -288,6 +292,10 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | ● `careenMinSustainUnits` | `5` | sustained overspeed before risk accrues — tremor guard (§12.9) |
 | ● `careenEnabled` | `true` | master switch for the careen formula — false = crash-free mode (§12.15) |
 | ● `carMaxSlipRad` | `0.52` | max nose-slip vs the tangent while driving (~30°, §12.16) |
+| ● `careenMaxSpinRad` | `2.1` | bend-careen spin-out asymptote (~120°, §12.16) — careens slide, not explode |
+| ● `careenSpinTauMs` | `250` | spin-out exponential ease time constant |
+| ● `careenSurfaceTauMs` | `120` | coast height damping: road top vs ground (§12.17) |
+| ● `debrisCollisionDistanceUnits` | `3.0` | car-into-debris crash distance — pile-ups cascade (§12.17) |
 | `cornerLookaheadUnits` | `10` | brakes *before* the corner; full-speed tight turns still overshoot (M7 crash material) |
 | `collisionDistanceUnits` | `4.5` | centre-to-centre crash distance (car width 5) |
 | `roadWidthVoxels` | `7` | odd width fits centre dashes; cars are 5 wide (ART.md §1) |
@@ -391,9 +399,10 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
   the same road → crash within `collisionDistanceUnits`.
 
 - [x] **M7 — Crash & debris — the money shot** *(large)*
-  Debris pool + impulses + tumble + 3s/0.3s fade; multi-car pile-ups; the bend careen trigger is
-  ALREADY live from M5 (§5.5 formula, coast-off placeholder) — M7 swaps the placeholder consequence
-  for the brick-explosion animation; `carCrashed`/`carFinished` events; reset completes after crashes.
+  Debris pool + impulses + tumble + 3s/0.3s fade; multi-car pile-ups. Explosive deaths (§12.17):
+  car-vs-car collisions AND cars driving into live debris (cascade pile-ups); bend careens keep
+  the surface-following slide + spin + fade (§12.16/§12.17). `carCrashed`/`carFinished` events;
+  the round waits for debris to settle before fading and resetting.
   M7's transient-brick machinery (smoke puffs, per-instance fades) also unlocks the launch burnout
   (ART.md §10) as a follow-up art pass.
   **Run & test:** engineer crossings and pile-ups; bricks retain car momentum, bounce, tumble, fade on cue.
@@ -443,6 +452,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 27 | Sustained frame-budget overrun | First levers are config, not code: `debrisBrickBudget`, `roadWidthVoxels`, `dprCap` |
 | 28 | Spacebar during DRAW | Skips the wait: ≥1 road → immediate round end (cars drop after paving finishes, ≤700ms); mid-stroke → stroke ends first; 0 roads or non-DRAW phases → ignored |
 | 29 | Dev settings menu open | Full-screen backdrop blocks drawing; toggles apply immediately at runtime and reset to file defaults on reload; DEV builds only (§12.15) |
+| 30 | Car runs into live debris | Explodes at that brick (§12.17) — the pile grows; only DRIVING cars are tested, never parked/faded/coasting ones |
 
 ---
 
@@ -477,6 +487,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 14 | Spacebar skip | **Added (user, mid-tuning).** Space ends the draw-phase wait: whatever roads exist immediately advance to the car drop (an active stroke ends first, like lifting the pointer). Desktop convenience only — touch players keep using the idle timeout. |
 | 15 | Dev settings menu | **Added (user).** F1 (desktop/laptop) or a two-finger triple tap (touch) opens a minimal dev settings panel: simple true/false toggles plus a close button, nothing else — v1 flags: `careenEnabled` (new crash-free master switch, default on) and `brakeForCorners`. Toggles write runtime config directly (reset on reload); DEV builds only, tree-shaken from production. If two-finger triple tap proves unreliable on real touch hardware, long-press is the agreed drop-in alternative. |
 | 16 | Careen spin-out | **Momentum + spin (user).** Flying off no longer departs perpendicular: the car slides along its momentum tangent (the segment it was following) while its nose spins into the corner's turn direction — rapid start, exponential ease, asymptotic ≤ ~120° (`careenMaxSpinRad`). A driving slip clamp (`carMaxSlipRad` ~30°) keeps the on-road nose tracking the path: at max-speed hairpins the raw damping lag reached 90°+, which was the true cause of the "sudden perpendicular" look. |
+| 17 | Death kinds | **Split consequences (user).** Car-vs-car collisions and cars running into live debris explode into bricks — debris is an obstacle, so pile-ups cascade. Bend careens do NOT explode: they slide off with momentum + spin (§12.16) and follow the surface height (road top over road cells, ground elsewhere, damped `careenSurfaceTauMs`) like resting bricks — never falling through a road they cross. |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
 

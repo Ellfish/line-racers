@@ -140,6 +140,35 @@ export class DebrisSystem {
     return this.countValue
   }
 
+  /**
+   * First live brick within `radiusSq` (2D) of (x, z) whose vertical span overlaps
+   * [carBottomY, carTopY] (§12.17). Returns its slot, or −1 when nothing is hit. Scalar loop
+   * over live slots with an early-out for an empty pool; capacity is 512, so ≤3 cars × 512
+   * checks per fixed step is trivial. Zero allocations.
+   */
+  hitWithin(x: number, z: number, radiusSq: number, carBottomY: number, carTopY: number): number {
+    if (this.countValue === 0) return -1
+    for (let slot = 0; slot < this.capacity; slot++) {
+      if (this.alive[slot] === 0) continue
+      const dx = this.px[slot] - x
+      const dz = this.pz[slot] - z
+      if (dx * dx + dz * dz > radiusSq) continue
+      // Brick spans py ± 0.5; require vertical overlap with the car's span.
+      if (this.py[slot] - 0.5 < carTopY && this.py[slot] + 0.5 > carBottomY) return slot
+    }
+    return -1
+  }
+
+  /** World x of a live brick (slot as returned by hitWithin). */
+  liveBrickX(slot: number): number {
+    return this.px[slot]
+  }
+
+  /** World z of a live brick (slot as returned by hitWithin). */
+  liveBrickZ(slot: number): number {
+    return this.pz[slot]
+  }
+
   /** True while the shared fade-out is running. */
   get isFading(): boolean {
     return this.fading

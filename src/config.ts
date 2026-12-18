@@ -164,6 +164,18 @@ export const config = {
   /** Max nose-slip while driving (rad): the damped heading may lag the path tangent, but never
    *  more than this (~30°) — at extreme cornering rates the raw lag would exceed 90° (§12.16). */
   carMaxSlipRad: 0.52,
+  /** Careen spin-out (§12.16): asymptotic total spin past the momentum direction (rad, ~120°).
+   *  Bend careens slide + spin + fade — they do NOT explode (§12.17). */
+  careenMaxSpinRad: 2.1,
+  /** Careen spin-out (§12.16): exponential ease time constant (ms) — rapid start, eases off. */
+  careenSpinTauMs: 250,
+  /** Coast height damping (§12.17): careening/finished cars follow the surface (road top over
+   *  road cells, ground elsewhere) with this time constant — sliding across the ground like
+   *  resting debris bricks, never falling through a road they cross. */
+  careenSurfaceTauMs: 120,
+  /** Car-vs-live-debris crash distance (centre-to-brick, world units): a DRIVING car that comes
+   *  this close to a live brick explodes too (§12.17) — pile-ups cascade. */
+  debrisCollisionDistanceUnits: 3.0,
   /** FINISHED/CAREENED fade duration past the road end / careen (ms): coast + fade out. */
   endFadeDurationMs: 600,
   /** Heading smoothing time constant (ms): the nose lags the tangent a touch through bends. */

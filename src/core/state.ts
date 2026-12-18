@@ -27,6 +27,8 @@ interface ActiveStroke {
 
 /** Guards fixed-step floating-point drift so timers fire exactly on their nominal step. */
 const TIMER_EPSILON_MS = 1e-6
+/** Car body height in world units (ART.md §1: footprint 5 wide × 10 long, height 6). */
+const CAR_HEIGHT_UNITS = 6
 /** Shared no-op callback for LineGlow fades (the state owns the round-end fade timing). */
 const NOOP = (): void => {}
 
@@ -240,7 +242,7 @@ export class GameState {
       this.controllers.length = 0
       const spawned = this.cars.spawnedCars
       for (let i = 0; i < spawned.length; i++) {
-        this.controllers.push(new CarController(spawned[i], i, this.debris))
+        this.controllers.push(new CarController(spawned[i], i, this.debris, this.roads))
       }
       // Fall through: DRIVE advances the controllers on this same fixed step.
     }
@@ -263,8 +265,10 @@ export class GameState {
         controller.update(stepSeconds)
         if (!controller.resolved) allResolved = false
       }
-      // M6: swept segment-to-segment pair check; colliding pairs exit careen-style (both cars).
+      // M6: swept segment-to-segment pair check; colliding pairs explode (both cars).
       this.resolveCollisions(count)
+      // §12.17: a DRIVING car that reached live debris explodes too (cascading pile-ups).
+      this.resolveDebrisHits(count)
       // Edge case #19: the round waits for the last car to finish (or crash). M7: if any crash
       // happened this round, the debris timeline (hold from the last crash + fade + pool clear)
       // must be fully settled before the round-end FADE begins. No crashes → settled is already
@@ -368,6 +372,33 @@ export class GameState {
       const crashZ = (this.segCurZ[a] + this.segCurZ[b]) * 0.5
       if (ci.isDriving) ci.crashFromCollision(this.pairSideA[p], crashX, crashZ)
       if (cj.isDriving) cj.crashFromCollision(this.pairSideB[p], crashX, crashZ)
+    }
+  }
+
+  /**
+   * Car-into-debris detection (§12.17, edge #30): every DRIVING car is tested against live debris
+   * bricks — a car that comes within config.debrisCollisionDistanceUnits of a live brick whose
+   * vertical span overlaps the car explodes at that brick (the radial burst emanates from it,
+   * and the car's own bricks join the pile). Cars that already crashed this step are skipped;
+   * cars that exploded earlier in the round are Resolved and never checked (edge #18).
+   */
+  private resolveDebrisHits(count: number): void {
+    if (this.debris.count === 0) return
+    const radiusSq = config.debrisCollisionDistanceUnits * config.debrisCollisionDistanceUnits
+    for (let i = 0; i < count; i++) {
+      const controller = this.controllers[i]
+      if (!controller.isDriving) continue
+      const bottomY = controller.positionY
+      const slot = this.debris.hitWithin(
+        controller.positionX,
+        controller.positionZ,
+        radiusSq,
+        bottomY,
+        bottomY + CAR_HEIGHT_UNITS,
+      )
+      if (slot >= 0) {
+        controller.crashIntoDebris(this.debris.liveBrickX(slot), this.debris.liveBrickZ(slot))
+      }
     }
   }
 
