@@ -74,8 +74,8 @@ export const config = {
   strokeSampleStepUnits: 1.0,
   /** Pointer raw points closer than this to the previous emitted point are dropped (world units). */
   strokeMinMoveUnits: 0.5,
-  /** Ribbon width of the live paint-brush line (world units). */
-  brushWidthUnits: 2.5,
+  /** Ribbon width of the live paint-brush line (world units) — v2: much thicker brush body. */
+  brushWidthUnits: 5.5,
   /** Fast fade-out of a discarded (too-short) stroke's ribbon (ms). */
   discardedStrokeFadeMs: 200,
   /** Roads/lines fade duration (ms) — used by the end-of-round fade (PLAN.md §5.8, §6). */
@@ -275,7 +275,10 @@ export const config = {
   /** Maximum initial spin rate (rad/s) about each brick's random fixed spin axis. */
   debrisSpinMaxRadPerSec: 12,
 
-  /** Live paint-brush ribbon shader tunables (ART.md §5). Hue/rainbow is computed in-shader. */
+  /** Live paint-brush ribbon shader tunables (ART.md §5, v2 redesign).
+   *  The stroke's BODY is a soft-edged white brush fill; the rainbow exists ONLY as a thin
+   *  bright band at the stroke's boundary (the outline), with sharp twinkling white glints
+   *  (sparkles) travelling along it. Hue/rainbow is computed in-shader, not a palette entry. */
   brushGlow: {
     /** Ribbon height above the ground surface (y = 0) — slightly above ground, no z-fighting. */
     heightUnits: 0.06,
@@ -284,24 +287,54 @@ export const config = {
     taperUnits: 5,
     /** Glow brightness multiplier at the very tip of a tapered cap (1.0 = no tip dimming). */
     taperBrightness: 0.55,
-    /** Fraction of the ribbon half-width where the white core is solid (0..1). */
-    coreWidth: 0.34,
-    /** Extra fraction of the half-width over which the core softens into the rainbow edge (0..1). */
-    coreSoftness: 0.28,
-    /** Edge falloff exponent across the ribbon: higher = glow tighter to the centre. */
-    glowFalloff: 1.15,
-    /** White-core brightness multiplier (ART.md §5 core colour is #ffffff, sourced from palette.ts). */
-    coreIntensity: 1.0,
-    /** Rainbow edge-glow brightness multiplier. */
-    glowIntensity: 1.25,
-    /** ART.md §5 edge glow HSL saturation / lightness. */
+
+    // --- white brush body (the stroke's fill) -----------------------------------------------
+    /** White body is solid out to this fraction of the half-width. */
+    bodyWidth: 0.66,
+    /** White body soft edge: fades from bodyWidth to bodyWidth + bodySoftness. */
+    bodySoftness: 0.18,
+    /** White body brightness multiplier. */
+    bodyIntensity: 1.0,
+
+    // --- rainbow outline (thin bright band at the stroke's boundary) -------------------------
+    /** Outline band centre sits this far inside the boundary (fraction of half-width, |side| ≤ 1).
+     *  Keeping it just inside lets the boundary itself soft-clip instead of hard-cutting. */
+    outlineInset: 0.1,
+    /** Outline band inward rise width (fraction of half-width) — higher = thicker outline. */
+    outlineWidth: 0.14,
+    /** Outline brightness multiplier. */
+    outlineIntensity: 1.15,
+    /** Soft final cutoff: the last fraction of the half-width fades to 0 at the mesh boundary
+     *  so the outline band never hard-clips against the ribbon edge. */
+    edgeFade: 0.1,
+
+    // --- sparkle (glitter along the outline only) --------------------------------------------
+    /** Sparkle sharpness: pow exponent on the sine products — higher = sharper glints. */
+    sparkleSharpness: 24,
+    /** Sparkle brightness: peak white-glint multiplier over the base outline. */
+    sparkleIntensity: 1.5,
+    /** Sparkle waves: two incommensurate frequency (rad/unit of arc) / speed (rad/s) pairs.
+     *  Each pair is a sin·sin product → discrete bright dashes that shimmer and travel
+     *  along the outline; the two offsets keep the glitter organic. */
+    sparkleFreqA: 1.7,
+    sparkleSpeedA: 2.1,
+    sparkleFreqB: 0.9,
+    sparkleSpeedB: 1.3,
+    sparkleFreqC: 2.9,
+    sparkleSpeedC: 1.7,
+    sparkleFreqD: 1.4,
+    sparkleSpeedD: 2.6,
+
+    // --- shared ------------------------------------------------------------------------------
+    /** ART.md §5 edge rainbow HSL saturation / lightness. */
     saturation: 0.9,
     lightness: 0.6,
     /** Hue cycling along the line: hue cycles per world unit of arc length. */
     hueCyclesPerUnit: 0.05,
     /** Slow hue drift over time: cycles per second. */
     hueDriftCyclesPerSec: 0.08,
-    /** Subtle brightness pulse: angular speed (rad/s), amplitude (fraction), phase travel along arc (rad/unit). */
+    /** Subtle brightness pulse (body + outline): angular speed (rad/s), amplitude (fraction),
+     *  phase travel along arc (rad/unit). */
     pulseSpeedRadPerSec: 3.2,
     pulseAmplitude: 0.12,
     pulseArcFrequencyRadPerUnit: 0.35,

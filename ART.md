@@ -89,10 +89,21 @@ export interface CarModel {
 
 ## 5. The paint-brush line
 
-- Core `#ffffff`; edge glow = **hue cycling by arc length + slow time drift** (HSL S 0.9 / L 0.6),
-  additive blending, soft falloff. The rainbow is computed in-shader — it is not a palette entry.
-- Phase 2 ships a simple version; Phase 3 refines it to the full brush feel (the one shader where
-  quality really matters).
+**v2 design (Phase 3 art pass):** the stroke's **body** is the white brush fill — a thick
+(`brushWidthUnits` 5.5) soft-edged `#ffffff` band — and the rainbow exists ONLY as a thin bright
+band at the stroke's **boundary** (|side| ≈ 1): the outline of the brush stroke, with sharp
+twinkling white glints travelling along it (in-shader sparkles: `pow(sin·sin, sharpness)` products
+with incommensurate arc/time frequencies — discrete dashes that shimmer and drift). This returns to
+the original brief's wording: "Colour can be white but perhaps glowing a little around the edge in
+rainbow colours". No rainbow in the interior.
+
+- Hue cycling by arc length + slow time drift (HSL S 0.9 / L 0.6) — computed in-shader, NOT a
+  palette entry.
+- Additive blending, soft final ~10% width cutoff at the mesh boundary (the outline band never
+  hard-clips), subtle travelling brightness pulse.
+- One mesh / one material for all strokes (1 draw call); painted tapered caps (below) scale with
+  the width.
+- Phase 2 shipped a simple version (white core + rainbow fill); Phase 3 v2 is the design above.
 
 ## 6. Vignette
 

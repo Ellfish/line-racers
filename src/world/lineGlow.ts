@@ -11,13 +11,16 @@ import { LIGHT_COLORS } from '../palette'
  * Each slot has its own contiguous range of vertices and indices; unused index entries are zero
  * (degenerate triangles) so a single full-range draw call renders exactly the live ribbons.
  *
- * Shader: white core (#ffffff) with a rainbow edge glow — hue cycles by arc length plus a slow
- * time drift (HSL from config, computed in-shader, not a palette entry) — soft falloff across the
- * ribbon width, subtle pulse, additive blending.
+ * Shader (v2 design, ART.md §5): the stroke's BODY is a soft-edged white brush fill; the rainbow
+ * exists ONLY as a thin bright band at the stroke's boundary (|side| ≈ 1) — the outline of the
+ * brush stroke — with sharp twinkling white glints (sparkles) travelling along it, computed
+ * in-shader from sine products with incommensurate frequencies (hue cycles by arc length plus a
+ * slow time drift; HSL from config, not a palette entry). Additive blending; the last ~10% of the
+ * ribbon width soft-cuts at the mesh boundary so the outline band never hard-clips.
  *
  * Painted caps (ART.md §5 Phase 3, M8): the stroke width tapers to a point over
  * config.brushGlow.taperUnits of arc length at BOTH ends (smoothstep — a rounded painted tip
- * rather than an extruded hard rectangle), and the glow brightness eases toward
+ * rather than an extruded hard rectangle), and the brightness eases toward
  * config.brushGlow.taperBrightness at the very tip via a per-vertex aTaper attribute.
  *
  * Slot lifecycle: beginStroke() → syncStroke() while drawing → commitStroke() (persists) or
@@ -46,7 +49,7 @@ const VERTEX_SHADER = /* glsl */ `
 
 const FRAGMENT_SHADER = /* glsl */ `
   uniform float uTime;
-  uniform vec3 uCoreColor;
+  uniform vec3 uBodyColor;
   uniform float uSaturation;
   uniform float uLightness;
   uniform float uHueCyclesPerUnit;
@@ -54,11 +57,23 @@ const FRAGMENT_SHADER = /* glsl */ `
   uniform float uPulseSpeed;
   uniform float uPulseAmplitude;
   uniform float uPulseArcFrequency;
-  uniform float uCoreWidth;
-  uniform float uCoreSoftness;
-  uniform float uGlowFalloff;
-  uniform float uCoreIntensity;
-  uniform float uGlowIntensity;
+  uniform float uBodyWidth;
+  uniform float uBodySoftness;
+  uniform float uBodyIntensity;
+  uniform float uOutlineInset;
+  uniform float uOutlineWidth;
+  uniform float uOutlineIntensity;
+  uniform float uEdgeFade;
+  uniform float uSparkleSharpness;
+  uniform float uSparkleIntensity;
+  uniform float uSparkleFreqA;
+  uniform float uSparkleSpeedA;
+  uniform float uSparkleFreqB;
+  uniform float uSparkleSpeedB;
+  uniform float uSparkleFreqC;
+  uniform float uSparkleSpeedC;
+  uniform float uSparkleFreqD;
+  uniform float uSparkleSpeedD;
   uniform float uTaperBrightness;
 
   varying float vArc;
@@ -80,20 +95,40 @@ const FRAGMENT_SHADER = /* glsl */ `
     float hue = fract(vArc * uHueCyclesPerUnit + uTime * uHueDrift);
     vec3 rainbow = hslToRgb(hue, uSaturation, uLightness);
 
-    // White core in the middle, rainbow glow toward the edges, soft falloff across the width.
-    float coreMask = 1.0 - smoothstep(uCoreWidth, uCoreWidth + uCoreSoftness, d);
-    vec3 color =
-      uCoreColor * coreMask * uCoreIntensity +
-      rainbow * (1.0 - coreMask) * uGlowIntensity;
-    float falloff = pow(max(1.0 - d, 0.0), uGlowFalloff);
+    // White brush body: the stroke's FILL — solid to uBodyWidth, soft edge out to +uBodySoftness.
+    // No rainbow in the interior.
+    float body = (1.0 - smoothstep(uBodyWidth, uBodyWidth + uBodySoftness, d)) * uBodyIntensity;
 
-    // Subtle pulse travelling along the line.
+    // Rainbow OUTLINE: a thin bright band hugging the stroke's boundary (|side| ~ 1), nothing
+    // in the interior. The band centre sits just inside the edge (uOutlineInset).
+    float band = smoothstep(1.0 - uOutlineInset - uOutlineWidth, 1.0 - uOutlineInset, d);
+
+    // Soft final cutoff across the last uEdgeFade of the half-width: the band eases to 0 at the
+    // mesh boundary instead of hard-clipping against the ribbon edge.
+    float edgeCutoff = 1.0 - smoothstep(1.0 - uEdgeFade, 1.0, d);
+    float outline = band * edgeCutoff;
+
+    // Sparkle: sharp twinkling glints along the OUTLINE only. Products of two sine waves with
+    // incommensurate frequencies/spacings give discrete bright dashes that shimmer and travel
+    // along the line; two offset pairs keep the glitter organic.
+    float s1 = sin(vArc * uSparkleFreqA + uTime * uSparkleSpeedA)
+             * sin(vArc * uSparkleFreqB - uTime * uSparkleSpeedB);
+    float s2 = sin(vArc * uSparkleFreqC - uTime * uSparkleSpeedC)
+             * sin(vArc * uSparkleFreqD + uTime * uSparkleSpeedD);
+    float sparkle =
+      (pow(max(s1, 0.0), uSparkleSharpness) + pow(max(s2, 0.0), uSparkleSharpness))
+      * uSparkleIntensity;
+
+    // Subtle pulse travelling along the line (kept from v1; body + outline).
     float pulse = 1.0 + uPulseAmplitude * sin(uTime * uPulseSpeed - vArc * uPulseArcFrequency);
 
-    // Painted cap: glow eases toward uTaperBrightness at the tapered tips (vTaper 0 → tip).
+    // Painted cap: brightness eases toward uTaperBrightness at the tapered tips (vTaper 0 → tip).
     float brightness = mix(uTaperBrightness, 1.0, clamp(vTaper, 0.0, 1.0));
 
-    gl_FragColor = vec4(color * falloff * pulse * brightness * vOpacity, 1.0);
+    vec3 color = uBodyColor * body
+      + outline * (rainbow * uOutlineIntensity + uBodyColor * sparkle * 0.85);
+
+    gl_FragColor = vec4(color * pulse * brightness * vOpacity, 1.0);
   }
 `
 
@@ -196,8 +231,9 @@ export class LineGlow {
       fragmentShader: FRAGMENT_SHADER,
       uniforms: {
         uTime: { value: 0 },
-        // ART.md §5: core is #ffffff — the white entry exported by palette.ts (no inline hex; palette.ts is frozen in M2).
-        uCoreColor: { value: new THREE.Color(LIGHT_COLORS.directional) },
+        // ART.md §5: the white body/outline base is #ffffff — the white entry exported by
+        // palette.ts (no inline hex; palette.ts is frozen in M2).
+        uBodyColor: { value: new THREE.Color(LIGHT_COLORS.directional) },
         uSaturation: { value: config.brushGlow.saturation },
         uLightness: { value: config.brushGlow.lightness },
         uHueCyclesPerUnit: { value: config.brushGlow.hueCyclesPerUnit },
@@ -205,11 +241,23 @@ export class LineGlow {
         uPulseSpeed: { value: config.brushGlow.pulseSpeedRadPerSec },
         uPulseAmplitude: { value: config.brushGlow.pulseAmplitude },
         uPulseArcFrequency: { value: config.brushGlow.pulseArcFrequencyRadPerUnit },
-        uCoreWidth: { value: config.brushGlow.coreWidth },
-        uCoreSoftness: { value: config.brushGlow.coreSoftness },
-        uGlowFalloff: { value: config.brushGlow.glowFalloff },
-        uCoreIntensity: { value: config.brushGlow.coreIntensity },
-        uGlowIntensity: { value: config.brushGlow.glowIntensity },
+        uBodyWidth: { value: config.brushGlow.bodyWidth },
+        uBodySoftness: { value: config.brushGlow.bodySoftness },
+        uBodyIntensity: { value: config.brushGlow.bodyIntensity },
+        uOutlineInset: { value: config.brushGlow.outlineInset },
+        uOutlineWidth: { value: config.brushGlow.outlineWidth },
+        uOutlineIntensity: { value: config.brushGlow.outlineIntensity },
+        uEdgeFade: { value: config.brushGlow.edgeFade },
+        uSparkleSharpness: { value: config.brushGlow.sparkleSharpness },
+        uSparkleIntensity: { value: config.brushGlow.sparkleIntensity },
+        uSparkleFreqA: { value: config.brushGlow.sparkleFreqA },
+        uSparkleSpeedA: { value: config.brushGlow.sparkleSpeedA },
+        uSparkleFreqB: { value: config.brushGlow.sparkleFreqB },
+        uSparkleSpeedB: { value: config.brushGlow.sparkleSpeedB },
+        uSparkleFreqC: { value: config.brushGlow.sparkleFreqC },
+        uSparkleSpeedC: { value: config.brushGlow.sparkleSpeedC },
+        uSparkleFreqD: { value: config.brushGlow.sparkleFreqD },
+        uSparkleSpeedD: { value: config.brushGlow.sparkleSpeedD },
         uTaperBrightness: { value: config.brushGlow.taperBrightness },
       },
       transparent: true,
