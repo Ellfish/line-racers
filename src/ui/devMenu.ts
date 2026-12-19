@@ -22,7 +22,8 @@ export interface DevMenu {
 type RuntimeFlags = Record<string, boolean>
 
 /**
- * Minimal developer settings menu (PLAN.md §12.15) — DEV builds only, tree-shaken from production.
+ * Minimal developer settings menu (PLAN.md §12.15/§12.24) — available in ALL builds (the user's
+ * tuning panel, ~2 KB; only the FPS overlay remains dev-only).
  *
  * A tiny panel of true/false toggles plus a close button, opened via F1 (keyboard) or — on touch —
  * a two-finger triple tap or a one-finger long-press (~600ms; src/input/touchGesture.ts). It will
@@ -32,6 +33,7 @@ type RuntimeFlags = Record<string, boolean>
  */
 export function createDevMenu(): DevMenu {
   const backdrop = document.createElement('div')
+  backdrop.id = 'dev-menu-backdrop'
   Object.assign(backdrop.style, {
     position: 'fixed',
     inset: '0',
@@ -43,6 +45,7 @@ export function createDevMenu(): DevMenu {
   })
 
   const panel = document.createElement('div')
+  panel.id = 'dev-menu'
   Object.assign(panel.style, {
     display: 'flex',
     flexDirection: 'column',

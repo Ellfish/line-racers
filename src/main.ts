@@ -10,7 +10,7 @@ import { createPointerInput } from './input/pointer'
 import { createTwoFingerTripleTap } from './input/touchGesture'
 import { DebrisSystem } from './physics/debris'
 import { createScoreCounters } from './ui/scoreCounters'
-import type { DevMenu } from './ui/devMenu'
+import { createDevMenu } from './ui/devMenu'
 import { VoxelPool } from './render/voxelRenderer'
 import { createGround } from './world/ground'
 import { LineGlow } from './world/lineGlow'
@@ -248,18 +248,13 @@ createPointerInput(canvas, camera, {
   onStrokeMove: (point) => gameState.onStrokeMove(point),
   onStrokeEnd: () => gameState.onStrokeEnd(),
 })
-// Developer settings menu (§12.15): F1 or a two-finger triple tap. DEV builds only — the
-// dynamic import keeps the menu module out of production bundles.
-let devMenu: DevMenu | null = null
-if (import.meta.env.DEV) {
-  void import('./ui/devMenu').then((module) => {
-    devMenu = module.createDevMenu()
-    createTwoFingerTripleTap(() => devMenu?.toggle())
-  })
-}
+// Developer settings menu (§12.15/§12.24): F1, two-finger triple tap, or long-press — available
+// in ALL builds now (the user's tuning panel, ~2 KB); only the FPS overlay stays dev-only.
+const devMenu = createDevMenu()
+createTwoFingerTripleTap(() => devMenu.toggle())
 createKeyboardShortcuts({
   onSkip: () => gameState.onSkipRequested(),
-  onToggleDevMenu: () => devMenu?.toggle(),
+  onToggleDevMenu: () => devMenu.toggle(),
 })
 
 // ---------------------------------------------------------------------------

@@ -12,6 +12,8 @@ const LONG_PRESS_MS = 600
 const LONG_PRESS_MAX_MOVE_PX = 15
 /** Squared long-press cancel threshold (avoid a hypot per pointermove). */
 const LONG_PRESS_MAX_MOVE_SQ = LONG_PRESS_MAX_MOVE_PX * LONG_PRESS_MAX_MOVE_PX
+/** How long the opening gesture's own click is swallowed after a menu trigger (ms). */
+const CLICK_SWALLOW_MS = 500
 
 /**
  * Touch entry points for the developer settings menu (PLAN.md §12.15):
@@ -51,6 +53,32 @@ export function createTwoFingerTripleTap(onTrigger: () => void): TouchGestureInp
     pressId = -1
   }
 
+  /**
+   * Swallow the opening gesture's own (synthetic) click for a short window: press-hold-release
+   * and multi-finger taps generate a click on release, which would land on the just-opened
+   * backdrop and immediately dismiss the menu it just opened. The listener self-expires after
+   * CLICK_SWALLOW_MS so it can never eat a later legitimate click.
+   */
+  function swallowNextClick(): void {
+    const swallow = (event: Event): void => {
+      event.preventDefault()
+      event.stopPropagation()
+      cleanup()
+    }
+    const cleanup = (): void => {
+      window.removeEventListener('click', swallow, true)
+      clearTimeout(expire)
+    }
+    const expire = setTimeout(cleanup, CLICK_SWALLOW_MS)
+    window.addEventListener('click', swallow, true)
+  }
+
+  /** Fire the menu trigger, guarded against the opening gesture's own click. */
+  function fire(): void {
+    swallowNextClick()
+    onTrigger()
+  }
+
   function onPointerDown(event: PointerEvent): void {
     active.add(event.pointerId)
     if (active.size === 2) {
@@ -68,7 +96,7 @@ export function createTwoFingerTripleTap(onTrigger: () => void): TouchGestureInp
       pressY = event.clientY
       pressTimerId = window.setTimeout(() => {
         pressTimerId = null
-        onTrigger()
+        fire()
       }, LONG_PRESS_MS)
     }
   }
@@ -94,7 +122,7 @@ export function createTwoFingerTripleTap(onTrigger: () => void): TouchGestureInp
     lastTapAt = now
     if (taps >= 3) {
       taps = 0
-      onTrigger()
+      fire()
     }
   }
 

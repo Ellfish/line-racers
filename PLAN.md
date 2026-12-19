@@ -160,11 +160,12 @@ frame-dependent factors.
   resets a FINISHED round: in `DRIVE` once every car has crashed or completed (debris may still be
   settling) and during `FADE`, Space resets straight back to an empty `DRAW` — no debris hold, no
   road-fade wait. Desktop convenience — touch players keep using the idle timeout.
-- **Developer settings menu (§12.15):** F1 (desktop), a two-finger triple tap (touch) or a
+- **Developer settings menu (§12.15/§12.24):** F1 (desktop), a two-finger triple tap (touch) or a
   one-finger long-press (~600ms, touch fallback) opens a
   minimal panel of simple true/false toggles with a close button — v1 flags: `careenEnabled`
-  (crash-free master switch) and `brakeForCorners`. Toggles are runtime-only (reset on reload);
-  DEV builds only; a full-screen backdrop blocks drawing while open.
+  (crash-free master switch), `brakeForCorners`, `centreDashEnabled`. Toggles are runtime-only
+  (reset on reload); **available in ALL builds** — the user's tuning panel (§12.24); a full-screen
+  backdrop blocks drawing while open.
 - Input outside the `DRAW` state is ignored by the state machine.
 
 ### 5.2 Live "paint brush" line (the drawing itself)
@@ -465,7 +466,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 26 | WebGL context lost | Detected → auto-reload (v1 simplicity) |
 | 27 | Sustained frame-budget overrun | First levers are config, not code: `debrisBrickBudget`, `roadWidthVoxels`, `dprCap` |
 | 28 | Spacebar during DRAW | Skips the wait: ≥1 road → immediate round end (cars drop after paving finishes, ≤700ms); mid-stroke → stroke ends first; 0 roads or non-DRAW phases → ignored. **Extended (§12.14):** `DRIVE` with every car resolved or `FADE` → instant reset to an empty `DRAW` (debris hold/tumble and road-fade waits skipped); `SPAWN` and mid-race `DRIVE` stay no-ops |
-| 29 | Dev settings menu open | Full-screen backdrop blocks drawing; toggles apply immediately at runtime and reset to file defaults on reload; DEV builds only (§12.15) |
+| 29 | Dev settings menu open | Full-screen backdrop blocks drawing; toggles apply immediately at runtime and reset to file defaults on reload; available in ALL builds (§12.24) |
 | 30 | Car runs into live debris | Explodes at that brick (§12.17) — the pile grows; only DRIVING cars are tested, never parked/faded/coasting ones |
 
 ---
@@ -507,6 +508,7 @@ Every brief-mandated tunable lives here (marked ●). Tune the game by editing n
 | 20 | Car roster | **Three types + recolour (user).** The stock car's red blended with the track's curb red → recoloured racing blue (`racingBlue` #2e6fdf + `racingBlueDark` #1c4a9e) and renamed red-racer → stock-car. Two new types designed: `formula-one` (papaya #ff7d2e / #c6581a — open-wheel: flush flat front edge, spine to the front axle (§12.22), exposed 3-long wheels, double rear wing, yellow helmet, 110 bricks) and `rally-car` (leafGreen + `rallyGreenDark` #39762f — boxy hatch: mudflaps, W-Y-W door panels, three nose light lamps, tall glass cabin, white roof with scoop + whip antenna, 126 bricks). Registry deals the three per road from a per-round shuffle (§12.21); debris worst case 382 ≤ 512. |
 | 22 | F1 front end | **Horn removed (user, two passes).** Pass 1 flattened the wing (endplates removed); pass 2 pulled the front edge flush with the floor (no protruding tips) and shortened the spine to the front axle — the front now hugs the wheels with nothing sticking out. Length also standardized to the roster's 10 units (was 12). formula-one 123 → 121 → 115 → 110 bricks. |
 | 23 | Post-end collisions | **Cars in motion always collide (user).** FINISHED cars coasting past their road ends now participate in car-vs-car and car-vs-debris detection — meeting anything disintegrates them at that point, mid-fade, via the standard crash pipeline. No timing changes: the debris hold/fade and round waits are untouched. Careened cars stay excluded (§12.17 — they are already crash exits). Counter semantics: a car that crashes after its line never counted as "made it". |
+| 24 | Menu availability | **Ships in ALL builds (user report: F1/long-press 'not working').** Investigation: the code worked in dev, but the menu existed only in dev builds (and the long-lived dev server had died when the OpenCode server restarted) — anything else the user tested had no menu at all. Also fixed: the menu elements had no DOM ids (unreachable by tests/automation). The menu now ships in every build via static import (~2 KB); the FPS overlay remains dev-only. |
 | 21 | Car deal order | **Randomised (user).** The three cars are dealt to the roads from a per-round Fisher–Yates shuffle at every round start (`shuffleCarOrder()` in the registry) — the blue car isn't always first, but a full three-road round still shows all three cars. No config keys; pure behaviour. |
 
 Minimum stroke length stays at the proposed ≈14 units (taps discarded, edge case #1) — adopted by default, no objection raised.
